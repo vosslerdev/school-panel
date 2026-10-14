@@ -1,0 +1,22 @@
+node_modules/
+.next/
+.next-*/
+out/
+web/data/
+*.tsbuildinfo
+
+# Секреты локального стека. Образцы .env.example и .env.*.example остаются в git.
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+playwright-report/
+test-results/
+.playwright-mcp/
+__pycache__/
+*.pyc
+.DS_Store
+*.log
+.nhost
+.secretsbackups/

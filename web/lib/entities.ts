@@ -1,0 +1,369 @@
+// Конфигурации сущностей и построители GraphQL-запросов.
+// Код общий для серверных маршрутов (RPC) — секретов здесь нет.
+
+export type EntityKey = "teacher" | "student" | "group" | "discipline" | "class" | "deanery" | "department";
+
+export type FieldType = "text" | "number" | "date" | "time" | "select";
+
+export interface FieldConfig {
+  name: string;
+  label: string;
+  type: FieldType;
+  required?: boolean;
+  /** Для type: "select" — сущность, из которой берутся варианты */
+  refEntity?: EntityKey;
+}
+
+export interface FilterConfig {
+  name: string;
+  label: string;
+  refEntity: EntityKey;
+}
+
+export interface EntityConfig {
+  key: EntityKey;
+  /** имя таблицы и корневого GraphQL-поля */
+  table: string;
+  label: string;
+  title: string;
+  /** поле для отображения строки сущности в списках выбора */
+  labelField: string;
+  searchFields: string[];
+  fields: FieldConfig[];
+  /** сущность связана с таблицей user: создание идёт одной транзакцией user + профиль */
+  userLinked?: { role: "TEACHER" | "STUDENT"; profileTable: string; relName: string };
+  filters?: FilterConfig[];
+  orderBy?: Record<string, "asc" | "desc">;
+}
+
+export const PAGE_SIZE = 10;
+
+export const ENTITIES: Record<EntityKey, EntityConfig> = {
+  teacher: {
+    key: "teacher",
+    table: "teacher",
+    label: "Преподаватели",
+    title: "Преподаватель",
+    labelField: "name",
+    searchFields: ["name"],
+    userLinked: { role: "TEACHER", profileTable: "teacher", relName: "teacher" },
+    fields: [
+      { name: "name", label: "ФИО", type: "text", required: true },
+      { name: "position", label: "Должность", type: "text", required: true },
+      { name: "academic_degree", label: "Учёная степень", type: "text" },
+      { name: "academic_title", label: "Учёное звание", type: "text" },
+      { name: "department_id", label: "Кафедра", type: "select", refEntity: "department" },
+      { name: "superior_id", label: "Непосредственный руководитель", type: "select", refEntity: "teacher" },
+      { name: "phone", label: "Телефон", type: "text" },
+      { name: "office", label: "Кабинет", type: "text" },
+    ],
+  },
+  student: {
+    key: "student",
+    table: "student",
+    label: "Студенты",
+    title: "Студент",
+    labelField: "name",
+    searchFields: ["name"],
+    userLinked: { role: "STUDENT", profileTable: "student", relName: "student" },
+    fields: [
+      { name: "name", label: "ФИО", type: "text", required: true },
+      {
+        name: "group_id",
+        label: "Группа",
+        type: "select",
+        required: true,
+        refEntity: "group",
+      },
+      { name: "phone", label: "Телефон", type: "text" },
+    ],
+    filters: [{ name: "group_id", label: "Группа", refEntity: "group" }],
+  },
+  group: {
+    key: "group",
+    table: "study_group",
+    label: "Группы",
+    title: "Группа",
+    labelField: "name",
+    searchFields: ["name"],
+    fields: [
+      { name: "name", label: "Название", type: "text", required: true },
+      { name: "year", label: "Год набора", type: "number", required: true },
+      {
+        name: "curator_id",
+        label: "Куратор",
+        type: "select",
+        refEntity: "teacher",
+      },
+    ],
+  },
+  discipline: {
+    key: "discipline",
+    table: "discipline",
+    label: "Дисциплины",
+    title: "Дисциплина",
+    labelField: "name",
+    searchFields: ["name"],
+    fields: [
+      { name: "name", label: "Название", type: "text", required: true },
+      { name: "teacher_id", label: "Преподаватель", type: "select", required: true, refEntity: "teacher" },
+      { name: "group_id", label: "Группа", type: "select", required: true, refEntity: "group" },
+    ],
+    filters: [
+      { name: "teacher_id", label: "Преподаватель", refEntity: "teacher" },
+      { name: "group_id", label: "Группа", refEntity: "group" },
+    ],
+  },
+  class: {
+    key: "class",
+    table: "class",
+    label: "Занятия",
+    title: "Занятие",
+    labelField: "room",
+    searchFields: ["room"],
+    orderBy: { date: "desc", id: "desc" },
+    fields: [
+      { name: "discipline_id", label: "Дисциплина", type: "select", required: true, refEntity: "discipline" },
+      { name: "date", label: "Дата", type: "date", required: true },
+      { name: "time_start", label: "Начало", type: "time", required: true },
+      { name: "time_end", label: "Конец", type: "time", required: true },
+      { name: "room", label: "Аудитория", type: "text", required: true },
+    ],
+    filters: [{ name: "discipline_id", label: "Дисциплина", refEntity: "discipline" }],
+  },
+  deanery: {
+    key: "deanery",
+    table: "deanery",
+    label: "Деканаты",
+    title: "Деканат",
+    labelField: "name",
+    searchFields: ["name"],
+    fields: [
+      { name: "name", label: "Название", type: "text", required: true },
+      { name: "room", label: "Аудитория", type: "text" },
+      { name: "phone", label: "Телефон", type: "text" },
+    ],
+  },
+  department: {
+    key: "department",
+    table: "department",
+    label: "Кафедры",
+    title: "Кафедра",
+    labelField: "name",
+    searchFields: ["name"],
+    fields: [
+      { name: "name", label: "Название", type: "text", required: true },
+      { name: "deanery_id", label: "Деканат", type: "select", required: true, refEntity: "deanery" },
+    ],
+    filters: [{ name: "deanery_id", label: "Деканат", refEntity: "deanery" }],
+  },
+};
+
+export function isEntityKey(v: string): v is EntityKey {
+  return v in ENTITIES;
+}
+
+// ---------- построение where ----------
+
+export interface ListParams {
+  search?: string;
+  page?: number;
+  filters?: Record<string, string>;
+}
+
+type BoolExp = Record<string, unknown>;
+
+export function buildWhere(cfg: EntityConfig, params: ListParams): BoolExp {
+  const clauses: BoolExp[] = [];
+
+  const q = params.search?.trim();
+  if (q) {
+    const ilike = { _ilike: `%${q}%` };
+    const alternatives = cfg.searchFields.map((f) => ({ [f]: ilike }));
+    clauses.push(alternatives.length === 1 ? alternatives[0] : { _or: alternatives });
+  }
+
+  for (const [name, value] of Object.entries(params.filters ?? {})) {
+    if (value) clauses.push({ [name]: { _eq: Number(value) } });
+  }
+
+  if (clauses.length === 0) return {};
+  if (clauses.length === 1) return clauses[0];
+  return { _and: clauses };
+}
+
+// ---------- построение запросов ----------
+
+/** GraphQL-тип переменной для поля */
+function gqlType(f: FieldConfig): string {
+  if (f.type === "number" || f.type === "select") return "Int";
+  if (f.type === "date") return "date";
+  if (f.type === "time") return "time";
+  return "String";
+}
+
+/** имя связи для select-поля: FK-колонка group_id -> связь group */
+export function relName(f: FieldConfig): string {
+  return f.name.replace(/_id$/, "");
+}
+
+/** скалярные поля, включая id */
+function scalarFields(cfg: EntityConfig): string {
+  return ["id", ...cfg.fields.filter((f) => f.type !== "select").map((f) => f.name)].join(" ");
+}
+
+/** вложенные выборки: связи для select-полей и учётная запись для userLinked */
+function nestedFields(cfg: EntityConfig): string {
+  const parts = cfg.fields
+    .filter((f) => f.type === "select" && f.refEntity)
+    .map((f) => `${relName(f)} { id ${ENTITIES[f.refEntity!].labelField} }`);
+  if (cfg.userLinked) parts.push("user { id email }");
+  return parts.join(" ");
+}
+
+export function buildListQuery(cfg: EntityConfig): string {
+  const t = cfg.table;
+  const orderBy = cfg.orderBy ?? { [cfg.labelField]: "asc" };
+  const orderByLiteral = Object.entries(orderBy)
+    .map(([f, dir]) => `${f}: ${dir}`)
+    .join(", ");
+  return `
+query List($limit: Int!, $offset: Int!, $where: ${t}_bool_exp!) {
+  items: ${t}(limit: $limit, offset: $offset, where: $where, order_by: { ${orderByLiteral} }) {
+    ${scalarFields(cfg)}
+    ${nestedFields(cfg)}
+  }
+  total: ${t}_aggregate(where: $where) {
+    aggregate { count }
+  }
+}`;
+}
+
+export function buildGetQuery(cfg: EntityConfig): string {
+  return `
+query Get($id: Int!) {
+  row: ${cfg.table}_by_pk(id: $id) {
+    ${scalarFields(cfg)}
+    ${nestedFields(cfg)}
+  }
+}`;
+}
+
+export function buildOptionsQuery(ref: EntityKey): string {
+  const cfg = ENTITIES[ref];
+  return `
+query Options {
+  items: ${cfg.table}(limit: 1000, order_by: { ${cfg.labelField}: asc }) {
+    id
+    label: ${cfg.labelField}
+    ${nestedFields(cfg)}
+  }
+}`;
+}
+
+/** Счётчики всех сущностей одним запросом */
+export function buildStatsQuery(): string {
+  const roots = Object.values(ENTITIES)
+    .map((e) => `  ${e.key}: ${e.table}_aggregate { aggregate { count } }`)
+    .join("\n");
+  return `query Stats {\n${roots}\n}`;
+}
+
+/** Мутация создания. Для userLinked — атомарная вставка user + профиль (nested insert). */
+export function buildCreateMutation(cfg: EntityConfig): {
+  query: string;
+  buildVariables: (data: Record<string, string>, passwordHash?: string) => Record<string, unknown>;
+} {
+  const fieldVars = cfg.fields
+    .map((f) => `$${f.name}: ${gqlType(f)}`)
+    .join(", ");
+
+  const profileObject = cfg.fields
+    .map((f) => `${f.name}: $${f.name}`)
+    .join(", ");
+
+  if (cfg.userLinked) {
+    // Профиль — корень мутации, user вложен через FK-связь (<profile>.user):
+    // nested-insert работает только на FK-based relationships, причём
+    // Constellation 0.7.1 его не поддерживает вовсе — такие запросы
+    // маршрутизируются через Hasura (см. route.ts).
+    const query = `
+mutation Create($email: String!, $passwordHash: String!${fieldVars ? ", " + fieldVars : ""}) {
+  insert_${cfg.table}(objects: [{
+    ${profileObject},
+    user: { data: { email: $email, password_hash: $passwordHash, role: "${cfg.userLinked.role}" } }
+  }]) {
+    returning { id }
+  }
+}`;
+    return {
+      query,
+      buildVariables: (data, passwordHash) => ({
+        email: data.email,
+        passwordHash,
+        ...pickFieldValues(cfg, data),
+      }),
+    };
+  }
+
+  const query = `
+mutation Create(${fieldVars}) {
+  insert_${cfg.table}(objects: [{ ${profileObject} }]) {
+    returning { id }
+  }
+}`;
+  return {
+    query,
+    buildVariables: (data) => pickFieldValues(cfg, data),
+  };
+}
+
+/** Мутация изменения профиля (учётные данные user в 0.1.0 не редактируются). */
+export function buildUpdateMutation(cfg: EntityConfig): string {
+  const fieldVars = cfg.fields
+    .map((f) => `$${f.name}: ${gqlType(f)}`)
+    .join(", ");
+  return `
+mutation Update($id: Int!${fieldVars ? ", " + fieldVars : ""}) {
+  update_${cfg.table}_by_pk(
+    pk_columns: { id: $id },
+    _set: { ${cfg.fields.map((f) => `${f.name}: $${f.name}`).join(", ")} }
+  ) { id }
+}`;
+}
+
+export function buildDeleteMutation(cfg: EntityConfig): string {
+  return `
+mutation Delete($id: Int!) {
+  delete_${cfg.table}_by_pk(id: $id) { id }
+}`;
+}
+
+function pickFieldValues(cfg: EntityConfig, data: Record<string, string>): Record<string, unknown> {
+  // Constellation требует, чтобы все объявленные переменные присутствовали:
+  // текстовые поля передаются пустой строкой, числовые/ссылки — явным null.
+  const out: Record<string, unknown> = {};
+  for (const f of cfg.fields) {
+    const raw = data[f.name];
+    if (f.type === "number" || f.type === "select") {
+      out[f.name] = raw === undefined || raw === "" ? null : Number(raw);
+    } else {
+      out[f.name] = raw ?? "";
+    }
+  }
+  return out;
+}
+
+// ---------- типы строк ----------
+
+export type Row = Record<string, unknown> & { id: number };
+
+export interface ListResult {
+  items: Row[];
+  total: number;
+}
+
+export interface Option {
+  id: number;
+  label: string;
+}

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Проверки перед коммитом: типы и ESLint веб-клиента.
+# Хук подключается через core.hooksPath — см. scripts/setup_hooks.sh.
+# Обойти осознанно: git commit --no-verify (тогда CI всё равно проверит).
+set -e
+
+ROOT=$(git rev-parse --show-toplevel)
+cd "$ROOT/web"
+
+echo "▸ pnpm check (tsc --noEmit + eslint)"
+pnpm check

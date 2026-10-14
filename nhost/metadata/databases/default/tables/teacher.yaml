@@ -1,0 +1,74 @@
+table:
+  name: teacher
+  schema: public
+object_relationships:
+  - name: department
+    using:
+      foreign_key_constraint_on: department_id
+  - name: superior
+    using:
+      foreign_key_constraint_on: superior_id
+  - name: user
+    using:
+      foreign_key_constraint_on: id
+array_relationships:
+  - name: disciplines
+    using:
+      foreign_key_constraint_on:
+        column: teacher_id
+        table:
+          name: discipline
+          schema: public
+insert_permissions:
+  - role: ADMIN
+    permission:
+      check: {}
+      columns: "*"
+select_permissions:
+  - role: ADMIN
+    permission:
+      columns: "*"
+      filter: {}
+      allow_aggregations: true
+  - role: TEACHER
+    permission:
+      columns:
+        - id
+        - name
+        - position
+        - phone
+        - office
+        - academic_degree
+        - academic_title
+        - avatar
+        - bio
+        - gift_prefs
+      filter: {}
+      allow_aggregations: true
+update_permissions:
+  - role: ADMIN
+    permission:
+      columns: "*"
+      filter: {}
+      check: {}
+  - role: TEACHER
+    permission:
+      columns:
+        - phone
+        - position
+        - academic_degree
+        - academic_title
+        - office
+        - avatar
+        - bio
+        - gift_prefs
+      filter:
+        id:
+          _eq: X-Hasura-User-Id
+      check:
+        id:
+          _eq: X-Hasura-User-Id
+delete_permissions:
+  - role: ADMIN
+    permission:
+      filter: {}

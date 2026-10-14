@@ -1,0 +1,35 @@
+name: checks
+
+# Те же проверки, что и локальный pre-commit-хук: типы и ESLint веб-клиента.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Установка зависимостей
+        run: pnpm install --frozen-lockfile
+
+      - name: Типы
+        run: pnpm typecheck
+
+      - name: ESLint
+        run: pnpm lint

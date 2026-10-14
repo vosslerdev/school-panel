@@ -1,0 +1,47 @@
+table:
+  name: support_ticket
+  schema: public
+object_relationships:
+  - name: admin
+    using:
+      foreign_key_constraint_on: admin_id
+  - name: user
+    using:
+      foreign_key_constraint_on: user_id
+insert_permissions:
+  - role: ADMIN
+    permission:
+      check: {}
+      columns: "*"
+  - role: TEACHER
+    permission:
+      check:
+        user_id:
+          _eq: X-Hasura-User-Id
+      columns:
+        - user_id
+        - subject
+        - body
+select_permissions:
+  - role: ADMIN
+    permission:
+      columns: "*"
+      filter: {}
+      allow_aggregations: true
+  - role: TEACHER
+    permission:
+      columns: "*"
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: true
+update_permissions:
+  - role: ADMIN
+    permission:
+      columns: "*"
+      filter: {}
+      check: {}
+delete_permissions:
+  - role: ADMIN
+    permission:
+      filter: {}

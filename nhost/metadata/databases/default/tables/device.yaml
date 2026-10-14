@@ -1,0 +1,44 @@
+table:
+  name: device
+  schema: public
+object_relationships:
+  - name: teacher
+    using:
+      foreign_key_constraint_on: id
+  - name: user
+    using:
+      manual_configuration:
+        column_mapping:
+          id: id
+        insertion_order: null
+        remote_table:
+          name: app_user
+          schema: public
+insert_permissions:
+  - role: ADMIN
+    permission:
+      check: {}
+      columns: "*"
+select_permissions:
+  - role: ADMIN
+    permission:
+      columns: "*"
+      filter: {}
+      allow_aggregations: true
+  - role: TEACHER
+    permission:
+      columns: "*"
+      filter:
+        id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: true
+update_permissions:
+  - role: ADMIN
+    permission:
+      columns: "*"
+      filter: {}
+      check: {}
+delete_permissions:
+  - role: ADMIN
+    permission:
+      filter: {}

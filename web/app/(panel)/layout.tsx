@@ -1,0 +1,35 @@
+import { PanelBreadcrumb } from "@/components/PanelBreadcrumb";
+import { SessionRenewer } from "@/components/SessionRenewer";
+import { SidebarNav } from "@/components/SidebarNav";
+import { Separator } from "@/components/ui/separator";
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { Toaster } from "@/components/ui/sonner";
+import { Session } from "@/lib/session";
+import { getSession } from "@/lib/session";
+
+export const dynamic = "force-dynamic";
+
+export default async function PanelLayout({ children }: { children: React.ReactNode }) {
+  const session: Session | null = await getSession();
+
+  // Сессии нет: либо не вошёл, либо access-токен истёк — тогда клиент
+  // продлит её по refresh-токену (SessionRenewer), а при отказе уйдёт на /login.
+  if (!session) return <SessionRenewer />;
+
+  const user = { email: session.email, role: session.role, name: session.name, avatar: session.avatar ?? null };
+
+  return (
+    <SidebarProvider>
+      <SidebarNav role={session.role} user={user} />
+      <SidebarInset>
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+          <SidebarTrigger className="-ml-1" />
+          <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />
+          <PanelBreadcrumb />
+        </header>
+        <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">{children}</div>
+      </SidebarInset>
+      <Toaster richColors position="top-center" />
+    </SidebarProvider>
+  );
+}

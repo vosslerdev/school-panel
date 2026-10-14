@@ -1,0 +1,149 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Управление metadata (внутренний инструмент; клиентский GraphQL — не сюда)
+  hasura:
+    image: hasura/graphql-engine:v2.50.1
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      HASURA_GRAPHQL_DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
+      HASURA_GRAPHQL_METADATA_DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
+      HASURA_GRAPHQL_ENABLE_CONSOLE: "true"
+      HASURA_GRAPHQL_DEV_MODE: "true"
+      HASURA_GRAPHQL_ADMIN_SECRET: ${NHOST_ADMIN_SECRET:-nhost-admin-secret}
+      HASURA_GRAPHQL_JWT_SECRET: '{"type":"HS256","key":"${JWT_SECRET}"}'
+    ports:
+      - "8080:8080"
+
+  # Клиентский GraphQL API — сюда идут запросы приложений
+  constellation:
+    image: nhost/constellation:0.7.1
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Metadata Hasura хранит источник данных как ссылку на эту переменную
+      HASURA_GRAPHQL_DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
+    command:
+      - serve
+      - --metadata-database-url
+      - postgres://postgres:postgres@postgres:5432/postgres
+      - --admin-secret
+      - ${NHOST_ADMIN_SECRET:-nhost-admin-secret}
+      - --jwt-secret
+      - '{"type":"HS256","key":"${JWT_SECRET}"}'
+      - --enable-playground
+      - --debug
+    ports:
+      - "8000:8000"
+
+  # Одноразовая подготовка СУБД под Zitadel: роль в нашем postgres. Саму
+  # базу Zitadel создаёт при инициализации из maintenance-базы (DSN).
+  zitadel-db-init:
+    image: postgres:18-alpine
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # пароль суперпользователя существующего postgres
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    entrypoint:
+      - sh
+      - -c
+      - |
+        psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='zitadel_user'" | grep -q 1 || psql -c "CREATE ROLE zitadel_user LOGIN PASSWORD '${ZITADEL_DB_PASSWORD:-zitadel}'";
+        psql -c "ALTER ROLE zitadel_user CREATEDB"
+        psql -c "GRANT CREATE ON DATABASE postgres TO zitadel_user"
+
+  # Внешний поставщик идентичности (P0 п.14): OIDC-вход преподавателей и
+  # администратора. Host-порт 8081 — 8080 занят Hasura; все ссылки в браузер
+  # идут через http://localhost:8081 (ExternalDomain/ExternalPort).
+  zitadel:
+    image: ghcr.io/zitadel/zitadel:v4.11.0
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      zitadel-db-init:
+        condition: service_completed_successfully
+    command: 'start-from-init --masterkey "${ZITADEL_MASTERKEY}" --tlsMode disabled'
+    environment:
+      ZITADEL_EXTERNALDOMAIN: localhost
+      ZITADEL_EXTERNALPORT: 8081
+      ZITADEL_EXTERNALSECURE: "false"
+      # Подключение: из maintenance-базы postgres Zitadel создаёт свою базу.
+      ZITADEL_DATABASE_POSTGRES_HOST: postgres
+      ZITADEL_DATABASE_POSTGRES_PORT: 5432
+      ZITADEL_DATABASE_POSTGRES_DATABASE: zitadel
+      ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME: postgres
+      ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD: postgres
+      ZITADEL_DATABASE_POSTGRES_ADMIN_DATABASE: postgres
+      ZITADEL_DATABASE_POSTGRES_USER_USERNAME: zitadel_user
+      ZITADEL_DATABASE_POSTGRES_USER_PASSWORD: ${ZITADEL_DB_PASSWORD:-zitadel}
+      ZITADEL_DATABASE_POSTGRES_USER_SSL_MODE: disable
+      # Первый администратор Zitadel: вход root@zitadel.localhost / пароль ниже
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_USERNAME: root
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: ${ZITADEL_ADMIN_PASSWORD:-RootPassword1!}
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED: "false"
+    ports:
+      - "8081:8080"
+    healthcheck:
+      test: ["CMD", "/app/zitadel", "ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  # S3-совместимое объектное хранилище: аватары профилей и прочие файлы.
+  # S3 API — 9000, консоль — 9001 (вход RUSTFS_ACCESS_KEY / RUSTFS_SECRET_KEY).
+  # Контейнер работает не от root (UID 10001), поэтому используем именованный
+  # volume: права на него наследуются от образа.
+  rustfs:
+    image: rustfs/rustfs:latest
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-nmadmin}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-nm-dev-secret}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_OBS_LOGGER_LEVEL: error
+      # каталог логов не задаём: контейнер не от root и не может создать
+      # /var/log/rustfs — пишет в stdout, как и положено docker compose
+    volumes:
+      - rustfsdata:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  pgdata:
+  rustfsdata:

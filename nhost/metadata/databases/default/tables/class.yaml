@@ -1,0 +1,58 @@
+table:
+  name: class
+  schema: public
+object_relationships:
+  - name: discipline
+    using:
+      foreign_key_constraint_on: discipline_id
+array_relationships:
+  - name: statuses
+    using:
+      foreign_key_constraint_on:
+        column: class_id
+        table:
+          name: status
+          schema: public
+insert_permissions:
+  - role: ADMIN
+    permission:
+      check: {}
+      columns: "*"
+  - role: TEACHER
+    permission:
+      check:
+        discipline:
+          teacher_id:
+            _eq: X-Hasura-User-Id
+      columns: "*"
+select_permissions:
+  - role: ADMIN
+    permission:
+      columns: "*"
+      filter: {}
+      allow_aggregations: true
+  - role: STUDENT
+    permission:
+      columns: "*"
+      filter:
+        discipline:
+          group:
+            students:
+              id:
+                _eq: X-Hasura-User-Id
+      allow_aggregations: true
+  - role: TEACHER
+    permission:
+      columns: "*"
+      filter: {}
+      allow_aggregations: true
+update_permissions:
+  - role: ADMIN
+    permission:
+      columns: "*"
+      filter: {}
+      check: {}
+delete_permissions:
+  - role: ADMIN
+    permission:
+      filter: {}

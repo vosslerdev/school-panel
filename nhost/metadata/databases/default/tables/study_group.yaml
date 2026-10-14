@@ -1,0 +1,56 @@
+table:
+  name: study_group
+  schema: public
+object_relationships:
+  - name: curator
+    using:
+      foreign_key_constraint_on: curator_id
+array_relationships:
+  - name: disciplines
+    using:
+      foreign_key_constraint_on:
+        column: group_id
+        table:
+          name: discipline
+          schema: public
+  - name: students
+    using:
+      foreign_key_constraint_on:
+        column: group_id
+        table:
+          name: student
+          schema: public
+insert_permissions:
+  - role: ADMIN
+    permission:
+      check: {}
+      columns: "*"
+select_permissions:
+  - role: ADMIN
+    permission:
+      columns: "*"
+      filter: {}
+      allow_aggregations: true
+  - role: STUDENT
+    permission:
+      columns: "*"
+      filter:
+        students:
+          id:
+            _eq: X-Hasura-User-Id
+      allow_aggregations: true
+  - role: TEACHER
+    permission:
+      columns: "*"
+      filter: {}
+      allow_aggregations: true
+update_permissions:
+  - role: ADMIN
+    permission:
+      columns: "*"
+      filter: {}
+      check: {}
+delete_permissions:
+  - role: ADMIN
+    permission:
+      filter: {}

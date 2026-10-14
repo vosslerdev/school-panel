@@ -1,0 +1,68 @@
+import { StyleSheet } from "react-native";
+
+// Единая тема мобильного клиента: нейтральная палитра в духе веб-панели.
+export const colors = {
+  bg: "#f5f5f5",
+  card: "#ffffff",
+  border: "#e5e5e5",
+  text: "#171717",
+  textMuted: "#737373",
+  textFaint: "#a3a3a3",
+  primary: "#171717",
+  onPrimary: "#ffffff",
+  danger: "#dc2626",
+  dangerBg: "#fef2f2",
+  ok: "#059669",
+  okBg: "#ecfdf5",
+};
+
+export const S = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: 16, gap: 10 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, backgroundColor: colors.bg },
+  h1: { fontSize: 22, fontWeight: "700", color: colors.text },
+  muted: { fontSize: 13, color: colors.textMuted },
+  faint: { fontSize: 12, color: colors.textFaint },
+  card: {
+    backgroundColor: colors.card,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 14,
+    gap: 4,
+  },
+  cardTitle: { fontSize: 15, fontWeight: "600", color: colors.text },
+  cardText: { fontSize: 13, color: colors.textMuted },
+  badge: { fontSize: 11, fontWeight: "600", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, overflow: "hidden", alignSelf: "flex-start" },
+  badgeOk: { backgroundColor: colors.okBg, color: colors.ok },
+  badgeBad: { backgroundColor: colors.dangerBg, color: colors.danger },
+  badgeNeutral: { backgroundColor: "#f5f5f5", color: colors.textMuted },
+  button: {
+    backgroundColor: colors.primary,
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  buttonText: { color: colors.onPrimary, fontWeight: "600", fontSize: 15 },
+  buttonOutline: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    alignItems: "center",
+  },
+  buttonOutlineText: { color: colors.text, fontSize: 13, fontWeight: "500" },
+  input: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: colors.text,
+  },
+  rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+});

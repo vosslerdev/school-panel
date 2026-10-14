@@ -1,0 +1,4 @@
+# pnpm 11: allow-list пакетов со скриптами сборки.
+# unrs-resolver — нативный резолвер импортов, без него ESLint не запускается.
+allowBuilds:
+  unrs-resolver: true

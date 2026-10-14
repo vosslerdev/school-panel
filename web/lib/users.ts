@@ -1,0 +1,211 @@
+import "server-only";
+
+import { gql, Runner } from "@/lib/graphql";
+import { Role } from "@/lib/jwt";
+
+// Список всех учётных записей — только администратору (страница «Все пользователи»).
+// Запрос идёт от его роли: у ADMIN полные права на app_user/teacher/student.
+// Поиск, фильтр по роли и постраничность выполняет сервер — весь список
+// (а вместе с ним аватары) в HTML не отправляем.
+
+export interface UserCard {
+  id: number;
+  email: string;
+  role: Role;
+  /** ФИО из профиля (teacher/student); у администратора — почта */
+  name: string;
+  avatar: string | null;
+  bio: string | null;
+  giftPrefs: string | null;
+  phone: string | null;
+  position: string | null;
+  office: string | null;
+  /** группа студента, кафедра преподавателя */
+  place: string | null;
+}
+
+export interface UserQuery {
+  /** поиск по ФИО, почте, телефону, должности, кабинету, кафедре/группе */
+  q?: string;
+  role?: Role | "ALL";
+  page?: number;
+  size?: number;
+}
+
+export interface UserPage {
+  items: UserCard[];
+  total: number;
+  page: number;
+  pages: number;
+  /** сколько записей у каждой роли — для переключателя фильтра */
+  counts: Record<Role, number>;
+}
+
+export const USERS_PAGE_SIZE = 24;
+
+interface UserRow {
+  id: number;
+  email: string;
+  role: Role;
+  avatar: string | null;
+  bio: string | null;
+  gift_prefs: string | null;
+  teacher: {
+    name: string;
+    avatar: string | null;
+    bio: string | null;
+    gift_prefs: string | null;
+    phone: string | null;
+    position: string | null;
+    office: string | null;
+    department: { name: string } | null;
+  } | null;
+  student: { name: string; phone: string | null; group: { name: string } | null } | null;
+}
+
+const USER_QUERY = `
+  items: app_user(where: $where, order_by: { id: asc }, limit: $limit, offset: $offset) {
+    id email role avatar bio gift_prefs
+    teacher { name avatar bio gift_prefs phone position office department { name } }
+    student { name phone group { name } }
+  }
+  total: app_user_aggregate(where: $where) { aggregate { count } }`;
+
+async function must<T>(res: { data?: T; errors?: { message: string }[] }): Promise<T> {
+  if (res.errors || !res.data) {
+    throw new Error(res.errors?.map((e) => e.message).join("; ") ?? "Ошибка запроса");
+  }
+  return res.data;
+}
+
+export async function getAllUsers(query: UserQuery = {}, run: Runner = gql): Promise<UserPage> {
+  const size = query.size ?? USERS_PAGE_SIZE;
+  const wanted = Math.max(1, query.page ?? 1);
+
+  let page = await fetchUserPage(buildWhere(query), size, (wanted - 1) * size, run);
+  if (page.total > 0 && page.items.length === 0 && wanted > 1) {
+    const pages = Math.ceil(page.total / size);
+    page = await fetchUserPage(buildWhere(query), size, (pages - 1) * size, run);
+  }
+  const pages = Math.max(1, Math.ceil(page.total / size));
+  const counts = await getRoleCounts(run);
+
+  return {
+    items: page.items.map(toCard),
+    total: page.total,
+    page: Math.min(wanted, pages),
+    pages,
+    counts,
+  };
+}
+
+function buildWhere(query: UserQuery): Record<string, unknown> {
+  const where: Record<string, unknown> = {};
+  if (query.role && query.role !== "ALL") where.role = { _eq: query.role };
+  const q = (query.q ?? "").trim();
+  if (q) {
+    const pattern = `%${escapeLike(q)}%`;
+    where._or = [
+      { email: { _ilike: pattern } },
+      { teacher: { name: { _ilike: pattern } } },
+      { student: { name: { _ilike: pattern } } },
+      { teacher: { phone: { _ilike: pattern } } },
+      { student: { phone: { _ilike: pattern } } },
+      { teacher: { position: { _ilike: pattern } } },
+      { teacher: { office: { _ilike: pattern } } },
+      { teacher: { department: { name: { _ilike: pattern } } } },
+      { student: { group: { name: { _ilike: pattern } } } },
+    ];
+  }
+  return where;
+}
+
+async function fetchUserPage(
+  where: Record<string, unknown>,
+  limit: number,
+  offset: number,
+  run: Runner,
+): Promise<{ items: UserRow[]; total: number }> {
+  const data = await must<{ items: UserRow[]; total: { aggregate: { count: number } } }>(
+    await run(`query AllUsers($where: app_user_bool_exp!, $limit: Int!, $offset: Int!) {${USER_QUERY}}`, {
+      where,
+      limit,
+      offset,
+    }),
+  );
+  return { items: data.items, total: data.total.aggregate.count };
+}
+
+/** Счётчики по ролям: три агрегата одним запросом (group_by на Constellation
+ * 0.7.1 нет — см. AGENTS.md п.7, проверено 2026-10-14). */
+async function getRoleCounts(run: Runner): Promise<Record<Role, number>> {
+  const data = await must<{
+    admin: { aggregate: { count: number } };
+    teacher: { aggregate: { count: number } };
+    student: { aggregate: { count: number } };
+  }>(
+    await run(
+      `query RoleCounts {
+  admin: app_user_aggregate(where: { role: { _eq: "ADMIN" } }) { aggregate { count } }
+  teacher: app_user_aggregate(where: { role: { _eq: "TEACHER" } }) { aggregate { count } }
+  student: app_user_aggregate(where: { role: { _eq: "STUDENT" } }) { aggregate { count } }
+}`,
+    ),
+  );
+  return {
+    ADMIN: data.admin.aggregate.count,
+    TEACHER: data.teacher.aggregate.count,
+    STUDENT: data.student.aggregate.count,
+  };
+}
+
+function toCard(u: UserRow): UserCard {
+  if (u.teacher) {
+    return {
+      id: u.id,
+      email: u.email,
+      role: u.role,
+      name: u.teacher.name,
+      avatar: u.teacher.avatar ?? u.avatar,
+      bio: u.teacher.bio ?? u.bio,
+      giftPrefs: u.teacher.gift_prefs ?? u.gift_prefs,
+      phone: u.teacher.phone,
+      position: u.teacher.position,
+      office: u.teacher.office,
+      place: u.teacher.department?.name ?? null,
+    };
+  }
+  if (u.student) {
+    return {
+      id: u.id,
+      email: u.email,
+      role: u.role,
+      name: u.student.name,
+      avatar: u.avatar,
+      bio: u.bio,
+      giftPrefs: u.gift_prefs,
+      phone: u.student.phone,
+      position: null,
+      office: null,
+      place: u.student.group?.name ?? null,
+    };
+  }
+  return {
+    id: u.id,
+    email: u.email,
+    role: u.role,
+    name: u.email,
+    avatar: u.avatar,
+    bio: u.bio,
+    giftPrefs: u.gift_prefs,
+    phone: null,
+    position: null,
+    office: null,
+    place: null,
+  };
+}
+
+/** Экранирование спецсимволов LIKE/ILIKE, чтобы «%» в запросе не ловил всё. */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}

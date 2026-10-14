@@ -1,0 +1,76 @@
+table:
+  name: app_user
+  schema: public
+object_relationships:
+  - name: student
+    using:
+      manual_configuration:
+        column_mapping:
+          id: id
+        insertion_order: null
+        remote_table:
+          name: student
+          schema: public
+  - name: teacher
+    using:
+      manual_configuration:
+        column_mapping:
+          id: id
+        insertion_order: null
+        remote_table:
+          name: teacher
+          schema: public
+insert_permissions:
+  - role: ADMIN
+    permission:
+      check: {}
+      columns: "*"
+select_permissions:
+  - role: ADMIN
+    permission:
+      columns: "*"
+      filter: {}
+      allow_aggregations: true
+  - role: STUDENT
+    permission:
+      columns: "*"
+      filter:
+        id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: true
+  - role: TEACHER
+    permission:
+      columns:
+        - id
+        - email
+        - role
+        - avatar
+        - bio
+        - gift_prefs
+      filter:
+        _or:
+          - id:
+              _eq: X-Hasura-User-Id
+          - role:
+              _eq: ADMIN
+      allow_aggregations: true
+update_permissions:
+  - role: ADMIN
+    permission:
+      columns: "*"
+      filter: {}
+      check: {}
+  - role: TEACHER
+    permission:
+      columns:
+        - email
+      filter:
+        id:
+          _eq: X-Hasura-User-Id
+      check:
+        id:
+          _eq: X-Hasura-User-Id
+delete_permissions:
+  - role: ADMIN
+    permission:
+      filter: {}
