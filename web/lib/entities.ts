@@ -30,8 +30,10 @@ export interface EntityConfig {
   labelField: string;
   searchFields: string[];
   fields: FieldConfig[];
-  /** сущность связана с таблицей user: создание идёт одной транзакцией user + профиль */
-  userLinked?: { role: "TEACHER" | "STUDENT"; profileTable: string; relName: string };
+  /** Сущность связана с учётной записью: создание идёт вместе с app_user
+   *  (почта + сгенерированный пароль). Только преподаватели — студенты
+   *  учётных записей не имеют (решение владельца 2026-10-15). */
+  userLinked?: { role: "TEACHER"; profileTable: string; relName: string };
   filters?: FilterConfig[];
   orderBy?: Record<string, "asc" | "desc">;
 }
@@ -65,7 +67,6 @@ export const ENTITIES: Record<EntityKey, EntityConfig> = {
     title: "Студент",
     labelField: "name",
     searchFields: ["name"],
-    userLinked: { role: "STUDENT", profileTable: "student", relName: "student" },
     fields: [
       { name: "name", label: "ФИО", type: "text", required: true },
       {
@@ -272,7 +273,7 @@ export function buildStatsQuery(): string {
 /** Мутация создания. Для userLinked — атомарная вставка user + профиль (nested insert). */
 export function buildCreateMutation(cfg: EntityConfig): {
   query: string;
-  buildVariables: (data: Record<string, string>, passwordHash?: string) => Record<string, unknown>;
+  buildVariables: (data: Record<string, string>, passwordHash?: string | null) => Record<string, unknown>;
 } {
   const fieldVars = cfg.fields
     .map((f) => `$${f.name}: ${gqlType(f)}`)
@@ -287,8 +288,11 @@ export function buildCreateMutation(cfg: EntityConfig): {
     // nested-insert работает только на FK-based relationships, причём
     // Constellation 0.7.1 его не поддерживает вовсе — такие запросы
     // маршрутизируются через Hasura (см. route.ts).
+    // password_hash nullable: у нового преподавателя пароля нет, он задаёт его
+    // сам после первого входа по одноразовому коду (решение владельца
+    // 2026-10-15, миграция 1793254400000_login_code).
     const query = `
-mutation Create($email: String!, $passwordHash: String!${fieldVars ? ", " + fieldVars : ""}) {
+mutation Create($email: String!, $passwordHash: String${fieldVars ? ", " + fieldVars : ""}) {
   insert_${cfg.table}(objects: [{
     ${profileObject},
     user: { data: { email: $email, password_hash: $passwordHash, role: "${cfg.userLinked.role}" } }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BookOpen, Columns3, GripHorizontal, Plus, RotateCcw, Rows3, Search, ZoomIn, ZoomOut } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,8 +22,17 @@ import {
 } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TeacherPicker } from "@/components/TeacherPicker";
 
 interface ApiResponse<T> {
   data?: T;
@@ -41,6 +50,13 @@ interface SubjectsData {
   allGroups: { id: number; name: string }[];
 }
 
+interface GridData {
+  discipline: { id: number; name: string; group: { id: number; name: string } };
+  classes: { id: number; date: string; time_start: string }[];
+  students: { id: number; name: string }[];
+  marks: Record<string, boolean>;
+}
+
 async function tapi<T>(payload: Record<string, unknown>): Promise<ApiResponse<T>> {
   const res = await fetch("/api/teacher", {
     method: "POST",
@@ -48,6 +64,10 @@ async function tapi<T>(payload: Record<string, unknown>): Promise<ApiResponse<T>
     body: JSON.stringify(payload),
   });
   return res.json();
+}
+
+function fmtDay(d: string): string {
+  return new Date(d + "T00:00:00").toLocaleDateString("ru-RU", { day: "2-digit", month: "short" });
 }
 
 /** Выбор групп чекбоксами с поиском; уже привязанные помечаются и не выбираются. */
@@ -521,7 +541,31 @@ function SubjectGraph({
   );
 }
 
-export function SubjectsManager({ teacherId }: { teacherId: number }) {
+export function SubjectsManager({ teacherId, canPick = false }: { teacherId: number; canPick?: boolean }) {
+  const [picked, setPicked] = useState(0);
+  const active = canPick ? picked : teacherId;
+
+  if (canPick && !active) {
+    return (
+      <div className="grid gap-4">
+        <TeacherPicker value={0} onChange={setPicked} />
+        <p className="text-sm text-muted-foreground">
+          Выберите преподавателя, чтобы вести его предметы: добавлять названия, привязывать
+          группы и смотреть таблицу пропусков.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-4">
+      {canPick && <TeacherPicker value={active} onChange={setPicked} />}
+      <SubjectsManagerBody key={active} teacherId={active} />
+    </div>
+  );
+}
+
+function SubjectsManagerBody({ teacherId }: { teacherId: number }) {
   const [data, setData] = useState<SubjectsData | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -529,9 +573,16 @@ export function SubjectsManager({ teacherId }: { teacherId: number }) {
   const [newName, setNewName] = useState("");
   const [newGroups, setNewGroups] = useState<Set<number>>(new Set());
 
+  // Отчёт ТЗ «Предметы» (только просмотр): предмет → группа → таблица
+  // «студенты × проведённые пары» с отметками посещаемости.
+  const [reportSubject, setReportSubject] = useState("");
+  const [reportGroup, setReportGroup] = useState("");
+  const [grid, setGrid] = useState<GridData | null>(null);
+  const [gridBusy, setGridBusy] = useState(false);
+
   const load = useCallback(() => {
     void tapi<SubjectsData>({ action: "subjects_manage", teacher_id: teacherId }).then((r) => {
-      if (r.errors) toast.error(r.errors.map((e) => e.message).join("; "));
+      if (r.errors) toast({ message: r.errors.map((e) => e.message).join("; "), state: "error" });
       else if (r.data) setData(r.data);
     });
   }, [teacherId]);
@@ -550,13 +601,13 @@ export function SubjectsManager({ teacherId }: { teacherId: number }) {
     });
     setBusy(false);
     if (res.errors) {
-      toast.error("Не удалось создать предмет", { description: res.errors.map((e) => e.message).join("; ") });
+      toast({ message: "Не удалось создать предмет", state: "error", description: res.errors.map((e) => e.message).join("; ") });
       return;
     }
     setCreateOpen(false);
     setNewName("");
     setNewGroups(new Set());
-    toast.success("Предмет добавлен");
+    toast({ message: "Предмет добавлен", state: "success" });
     load();
   };
 
@@ -565,10 +616,10 @@ export function SubjectsManager({ teacherId }: { teacherId: number }) {
     const res = await tapi({ action: "subject_rename", teacher_id: teacherId, old_name: oldName, new_name: newName });
     setBusy(false);
     if (res.errors) {
-      toast.error("Не удалось переименовать", { description: res.errors.map((e) => e.message).join("; ") });
+      toast({ message: "Не удалось переименовать", state: "error", description: res.errors.map((e) => e.message).join("; ") });
       return;
     }
-    toast.success("Название обновлено");
+    toast({ message: "Название обновлено", state: "success" });
     load();
   };
 
@@ -582,10 +633,10 @@ export function SubjectsManager({ teacherId }: { teacherId: number }) {
     });
     setBusy(false);
     if (res.errors || !res.data) {
-      toast.error("Не удалось привязать группы", { description: res.errors?.map((e) => e.message).join("; ") });
+      toast({ message: "Не удалось привязать группы", state: "error", description: res.errors?.map((e) => e.message).join("; ") });
       return false;
     }
-    toast.success(res.data.added > 0 ? `Привязано групп: ${res.data.added}` : "Все выбранные группы уже привязаны");
+    toast({ message: res.data.added > 0 ? `Привязано групп: ${res.data.added}` : "Все выбранные группы уже привязаны", state: "success" });
     load();
     return true;
   };
@@ -597,11 +648,27 @@ export function SubjectsManager({ teacherId }: { teacherId: number }) {
       discipline_id: disciplineId,
     });
     if (res.errors) {
-      toast.error("Не удалось убрать группу", { description: res.errors.map((e) => e.message).join("; ") });
+      toast({ message: "Не удалось убрать группу", state: "error", description: res.errors.map((e) => e.message).join("; ") });
       return;
     }
-    toast.success(`Группа «${groupName}» убрана из предмета «${subjectName}»`);
+    toast({ message: `Группа «${groupName}» убрана из предмета «${subjectName}»`, state: "success" });
     load();
+  };
+
+  const loadGrid = async (disciplineId: number) => {
+    setGridBusy(true);
+    setGrid(null);
+    const res = await tapi<GridData>({
+      action: "discipline_grid",
+      teacher_id: teacherId,
+      discipline_id: disciplineId,
+    });
+    setGridBusy(false);
+    if (res.errors || !res.data) {
+      toast({ message: "Не удалось загрузить таблицу пропусков", state: "error", description: res.errors?.map((e) => e.message).join("; ") });
+      return;
+    }
+    setGrid(res.data);
   };
 
   return (
@@ -647,6 +714,118 @@ export function SubjectsManager({ teacherId }: { teacherId: number }) {
           onAssign={assign}
           onRemove={(id, g, s) => void removeGroup(id, g, s)}
         />
+      )}
+
+      {data !== null && data.subjects.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Пропуски по предмету</CardTitle>
+            <CardDescription>
+              Отчёт по проведённым парам: студенты группы и отметки посещаемости. Только просмотр.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="grid min-w-56 gap-1.5">
+                <Label>Предмет</Label>
+                <Select
+                  value={reportSubject || undefined}
+                  onValueChange={(v) => {
+                    setReportSubject(v);
+                    setReportGroup("");
+                    setGrid(null);
+                  }}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="— выберите —" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {data.subjects.map((s) => (
+                      <SelectItem key={s.name} value={s.name}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid min-w-40 gap-1.5">
+                <Label>Группа</Label>
+                <Select
+                  value={reportGroup || undefined}
+                  onValueChange={(v) => {
+                    setReportGroup(v);
+                    void loadGrid(Number(v));
+                  }}
+                  disabled={!reportSubject}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder={reportSubject ? "— выберите —" : "сначала предмет"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(data.subjects.find((s) => s.name === reportSubject)?.groups ?? []).map((g) => (
+                      <SelectItem key={g.id} value={String(g.id)}>
+                        {g.group_name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {gridBusy && <Skeleton className="h-24 w-full rounded-lg" />}
+
+            {!gridBusy && grid && (
+              <div className="overflow-x-auto rounded-xl border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="sticky left-0 bg-background">Студент</TableHead>
+                      {grid.classes.map((c) => (
+                        <TableHead key={c.id} className="text-center">
+                          {fmtDay(c.date)}
+                          <div className="text-[10px] font-normal text-muted-foreground">{c.time_start.slice(0, 5)}</div>
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {grid.students.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={grid.classes.length + 1} className="text-center text-sm text-muted-foreground">
+                          В группе нет студентов
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      grid.students.map((s) => (
+                        <TableRow key={s.id}>
+                          <TableCell className="sticky left-0 bg-background font-medium">{s.name}</TableCell>
+                          {grid.classes.map((c) => {
+                            const mark = grid.marks[`${c.id}:${s.id}`];
+                            return (
+                              <TableCell key={c.id} className="text-center">
+                                {mark === undefined ? (
+                                  <span className="text-muted-foreground/50">—</span>
+                                ) : mark ? (
+                                  <span className="text-emerald-600">✓</span>
+                                ) : (
+                                  <span className="text-destructive">✗</span>
+                                )}
+                              </TableCell>
+                            );
+                          })}
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+
+            {!gridBusy && grid && grid.classes.length === 0 && (
+              <p className="text-sm text-muted-foreground">Проведённых пар у предмета пока нет.</p>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

@@ -15,7 +15,7 @@ import {
   Users,
   UsersRound,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
@@ -227,7 +227,7 @@ export function WorkspaceDashboard({
     if (!teacherId) return;
     setData(null);
     void tapi<DashboardData>({ action: "dashboard", teacher_id: Number(teacherId) }).then((r) => {
-      if (r.errors) toast.error(r.errors.map((e) => e.message).join("; "));
+      if (r.errors) toast({ message: r.errors.map((e) => e.message).join("; "), state: "error" });
       else if (r.data) setData(r.data);
     });
   }, [teacherId]);

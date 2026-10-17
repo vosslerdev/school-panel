@@ -2,17 +2,19 @@ import "server-only";
 
 import { gql, Runner } from "@/lib/graphql";
 import { Role } from "@/lib/jwt";
+import { hashPassword } from "@/lib/password";
 
 // Список всех учётных записей — только администратору (страница «Все пользователи»).
-// Запрос идёт от его роли: у ADMIN полные права на app_user/teacher/student.
+// Запрос идёт от его роли: у ADMIN полные права на app_user/teacher.
 // Поиск, фильтр по роли и постраничность выполняет сервер — весь список
-// (а вместе с ним аватары) в HTML не отправляем.
+// (а вместе с ним аватары) в HTML не отправляем. Студентов в списке нет:
+// учётные записи есть только у преподавателей и администраторов.
 
 export interface UserCard {
   id: number;
   email: string;
   role: Role;
-  /** ФИО из профиля (teacher/student); у администратора — почта */
+  /** ФИО из профиля (teacher); у администратора — почта */
   name: string;
   avatar: string | null;
   bio: string | null;
@@ -20,8 +22,13 @@ export interface UserCard {
   phone: string | null;
   position: string | null;
   office: string | null;
+  /** учёная степень и учёное звание — заполняет сам преподаватель */
+  academicDegree: string | null;
+  academicTitle: string | null;
   /** группа студента, кафедра преподавателя */
   place: string | null;
+  /** непосредственный руководитель преподавателя */
+  superior: string | null;
 }
 
 export interface UserQuery {
@@ -47,6 +54,8 @@ interface UserRow {
   id: number;
   email: string;
   role: Role;
+  /** ФИО администратора: у преподавателя ФИО берётся из строки teacher */
+  name: string | null;
   avatar: string | null;
   bio: string | null;
   gift_prefs: string | null;
@@ -58,16 +67,21 @@ interface UserRow {
     phone: string | null;
     position: string | null;
     office: string | null;
+    academic_degree: string | null;
+    academic_title: string | null;
     department: { name: string } | null;
+    superior: { name: string } | null;
   } | null;
-  student: { name: string; phone: string | null; group: { name: string } | null } | null;
 }
 
 const USER_QUERY = `
   items: app_user(where: $where, order_by: { id: asc }, limit: $limit, offset: $offset) {
-    id email role avatar bio gift_prefs
-    teacher { name avatar bio gift_prefs phone position office department { name } }
-    student { name phone group { name } }
+    id email role name avatar bio gift_prefs
+    teacher {
+      name avatar bio gift_prefs phone position office academic_degree academic_title
+      department { name }
+      superior { name }
+    }
   }
   total: app_user_aggregate(where: $where) { aggregate { count } }`;
 
@@ -108,13 +122,10 @@ function buildWhere(query: UserQuery): Record<string, unknown> {
     where._or = [
       { email: { _ilike: pattern } },
       { teacher: { name: { _ilike: pattern } } },
-      { student: { name: { _ilike: pattern } } },
       { teacher: { phone: { _ilike: pattern } } },
-      { student: { phone: { _ilike: pattern } } },
       { teacher: { position: { _ilike: pattern } } },
       { teacher: { office: { _ilike: pattern } } },
       { teacher: { department: { name: { _ilike: pattern } } } },
-      { student: { group: { name: { _ilike: pattern } } } },
     ];
   }
   return where;
@@ -136,26 +147,23 @@ async function fetchUserPage(
   return { items: data.items, total: data.total.aggregate.count };
 }
 
-/** Счётчики по ролям: три агрегата одним запросом (group_by на Constellation
+/** Счётчики по ролям: два агрегата одним запросом (group_by на Constellation
  * 0.7.1 нет — см. AGENTS.md п.7, проверено 2026-10-14). */
 async function getRoleCounts(run: Runner): Promise<Record<Role, number>> {
   const data = await must<{
     admin: { aggregate: { count: number } };
     teacher: { aggregate: { count: number } };
-    student: { aggregate: { count: number } };
   }>(
     await run(
       `query RoleCounts {
   admin: app_user_aggregate(where: { role: { _eq: "ADMIN" } }) { aggregate { count } }
   teacher: app_user_aggregate(where: { role: { _eq: "TEACHER" } }) { aggregate { count } }
-  student: app_user_aggregate(where: { role: { _eq: "STUDENT" } }) { aggregate { count } }
 }`,
     ),
   );
   return {
     ADMIN: data.admin.aggregate.count,
     TEACHER: data.teacher.aggregate.count,
-    STUDENT: data.student.aggregate.count,
   };
 }
 
@@ -172,40 +180,108 @@ function toCard(u: UserRow): UserCard {
       phone: u.teacher.phone,
       position: u.teacher.position,
       office: u.teacher.office,
+      academicDegree: u.teacher.academic_degree,
+      academicTitle: u.teacher.academic_title,
       place: u.teacher.department?.name ?? null,
-    };
-  }
-  if (u.student) {
-    return {
-      id: u.id,
-      email: u.email,
-      role: u.role,
-      name: u.student.name,
-      avatar: u.avatar,
-      bio: u.bio,
-      giftPrefs: u.gift_prefs,
-      phone: u.student.phone,
-      position: null,
-      office: null,
-      place: u.student.group?.name ?? null,
+      superior: u.teacher.superior?.name ?? null,
     };
   }
   return {
     id: u.id,
     email: u.email,
     role: u.role,
-    name: u.email,
+    // у администратора нет строки teacher — ФИО из app_user, иначе почта
+    name: u.name ?? u.email,
     avatar: u.avatar,
     bio: u.bio,
     giftPrefs: u.gift_prefs,
     phone: null,
     position: null,
     office: null,
+    academicDegree: null,
+    academicTitle: null,
     place: null,
+    superior: null,
   };
 }
 
 /** Экранирование спецсимволов LIKE/ILIKE, чтобы «%» в запросе не ловил всё. */
 function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+// ---------- создание учётной записи администратора ----------
+
+/**
+ * Больше пяти администраторов не заводим (решение владельца): админ — это
+ * человек, который может править любые данные, и лишние такие учётные записи
+ * размножают точки входа. Ограничение проверяется на сервере, форма его
+ * только показывает.
+ */
+export const MAX_ADMINS = 5;
+
+const ADMINS_QUERY = `
+  query Admins($limit: Int!) {
+    items: app_user(where: { role: { _eq: "ADMIN" } }, limit: $limit, order_by: { id: asc }) {
+      id email
+    }
+    total: app_user_aggregate(where: { role: { _eq: "ADMIN" } }) { aggregate { count } }
+  }`;
+
+const EMAIL_TAKEN = `
+  query ByEmail($email: String!) {
+    items: app_user(where: { email: { _eq: $email } }, limit: 1) { id email }
+  }`;
+
+const INSERT_USER = `
+  mutation InsertUser($email: String!, $hash: String!) {
+    insert_app_user(objects: [{ email: $email, password_hash: $hash, role: "ADMIN" }]) {
+      returning { id email }
+    }
+  }`;
+
+export type CreateAdminResult = { ok: true; id: number; email: string } | { ok: false; message: string };
+
+/**
+ * Заводит ещё одну учётную запись администратора. Пароль задаёт тот, кто
+ * создаёт, и передаёт его новому администратору из рук в руки: сброс пароля
+ * учётной записи ADMIN в веб-клиенте закрыт (делает скрипт
+ * `scripts/create_user.py --reset`).
+ */
+export async function createAdmin(
+  email: string,
+  password: string,
+  run: Runner = gql,
+): Promise<CreateAdminResult> {
+  const admins = await run<{
+    items: { id: number; email: string }[];
+    total: { aggregate: { count: number } };
+  }>(ADMINS_QUERY, { limit: MAX_ADMINS + 1 });
+  if (admins.errors) {
+    return { ok: false, message: `не удалось проверить список администраторов: ${admins.errors.map((e) => e.message).join("; ")}` };
+  }
+  if ((admins.data?.total.aggregate.count ?? 0) >= MAX_ADMINS) {
+    return { ok: false, message: `Администраторов уже ${MAX_ADMINS} — больше завести нельзя` };
+  }
+
+  const taken = await run<{ items: { id: number; email: string }[] }>(EMAIL_TAKEN, { email });
+  if (taken.errors) {
+    return { ok: false, message: `не удалось проверить почту: ${taken.errors.map((e) => e.message).join("; ")}` };
+  }
+  if ((taken.data?.items.length ?? 0) > 0) {
+    return { ok: false, message: "Учётная запись с такой почтой уже есть" };
+  }
+
+  const res = await run<{ insert_app_user: { returning: { id: number; email: string }[] } }>(INSERT_USER, {
+    email,
+    hash: hashPassword(password),
+  });
+  if (res.errors) {
+    // Нарушение уникальности приходит как «internal server error» без текста
+    // (Constellation 0.7.1, AGENTS.md п.7) — выше мы её уже отсекли проверкой.
+    return { ok: false, message: res.errors.map((e) => e.message).join("; ") };
+  }
+  const created = res.data?.insert_app_user.returning[0];
+  if (!created) return { ok: false, message: "Учётная запись не создана" };
+  return { ok: true, id: created.id, email: created.email };
 }

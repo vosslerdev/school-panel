@@ -205,10 +205,10 @@ async function verifyIdToken(
 /** Учётная запись по email из id_token: вход — только в существующую запись
  *  (JIT-созданиеusers за рамками решения, см. AGENTS.md п.14). */
 export async function findAppUserByEmail(email: string): Promise<AuthUser | null> {
-  const res: GqlResult<{ app_user: { id: number; email: string; role: string; teacher: { name: string } | null; student: { name: string } | null }[] }> =
+  const res: GqlResult<{ app_user: { id: number; email: string; role: string; teacher: { name: string } | null }[] }> =
     await gqlAdmin(
       `query SsoUser($email: String!) {
-  app_user(where: { email: { _eq: $email } }, limit: 1) { id email role teacher { name } student { name } }
+  app_user(where: { email: { _eq: $email } }, limit: 1) { id email role teacher { name } }
 }`,
       { email: email.trim().toLowerCase() },
     );
@@ -219,6 +219,6 @@ export async function findAppUserByEmail(email: string): Promise<AuthUser | null
     id: row.id,
     email: row.email,
     role: row.role as AuthUser["role"],
-    name: row.teacher?.name ?? row.student?.name ?? null,
+    name: row.teacher?.name ?? null,
   };
 }

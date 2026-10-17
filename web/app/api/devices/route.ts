@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { sessionActor, writeAudit } from "@/lib/audit";
+import { blockedMinutes, clientIp, maxAttempts, noteFailure } from "@/lib/attempt-limit";
 import { getSession } from "@/lib/session";
 import {
   bindDevice,
@@ -14,12 +15,33 @@ interface GqlError {
   message: string;
 }
 
+// bind — публичный эндпоинт: код шестизначный (10^6 вариантов), поэтому без
+// лимита он перебирается за время жизни приглашения. Два бакета: по IP и
+// общий на эндпоинт — подменой X-Forwarded-For пер-IP лимит не обходится.
+const BIND_ATTEMPT_LIMIT = 10;
+const BIND_GLOBAL_LIMIT = 100;
+const ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
+
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const action: string = body.action ?? "";
 
   // bind — публичный эндпоинт для мобильного клиента (P0 п.11)
   if (action === "bind") {
+    const attemptKeys = [`bind|${clientIp(req)}`, "bind|__global__"];
+    const limits: Record<string, number> = {
+      "bind|__global__": BIND_GLOBAL_LIMIT,
+    };
+    if (attemptKeys.some((k) => maxAttempts(k, limits[k] ?? BIND_ATTEMPT_LIMIT, ATTEMPT_WINDOW_MS))) {
+      const wait = blockedMinutes(
+        attemptKeys.map((k) => ({ key: k, limit: limits[k] ?? BIND_ATTEMPT_LIMIT })),
+        ATTEMPT_WINDOW_MS,
+      );
+      return NextResponse.json(
+        { errors: [{ message: `Слишком много попыток привязки. Подождите ${wait} мин.` }] },
+        { status: 429 },
+      );
+    }
     try {
       const result = await bindDevice(
         String(body.code ?? ""),
@@ -28,6 +50,7 @@ export async function POST(req: NextRequest) {
       );
       return NextResponse.json({ data: result });
     } catch (e) {
+      attemptKeys.forEach((k) => noteFailure(k, ATTEMPT_WINDOW_MS));
       return NextResponse.json({
         errors: [{ message: e instanceof Error ? e.message : String(e) }],
       });

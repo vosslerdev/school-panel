@@ -54,6 +54,7 @@ update_permissions:
   - role: TEACHER
     permission:
       columns:
+        - name
         - phone
         - position
         - academic_degree

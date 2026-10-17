@@ -198,7 +198,7 @@ def insert_admin(api: Api, email: str, password_hash: str) -> int:
 def create_user(api: Api, email: str, role: str, password_hash: str) -> int:
     """Учётная запись создаётся первой и сама выдаёт id.
 
-    Профиль teacher/student делит с app_user один и тот же ключ, поэтому id
+    Профиль teacher делит с app_user один и тот же ключ, поэтому id
     профиля берётся из returning. Явный id в app_user вставлять нельзя:
     сиквенция отстала бы от наполненной таблицы и следующая вставка без id
     столкнулась бы с первичным ключом.
@@ -232,14 +232,16 @@ def insert_teacher(api: Api, user_id: int, person: dict, department_id: int) -> 
     return data["insert_teacher"]["returning"][0]["id"]
 
 
-def insert_student(api: Api, user_id: int, name: str, group_id: int) -> int:
+def insert_student(api: Api, name: str, group_id: int) -> int:
+    # Учётной записи у студента нет (решение владельца 2026-10-15): id
+    # профилю выдаёт собственная секвенция таблицы student.
     data = api.call(
-        """mutation ($id: Int!, $name: String!, $groupId: Int!) {
-             insert_student(objects: [{ id: $id, name: $name, group_id: $groupId }]) {
+        """mutation ($name: String!, $groupId: Int!) {
+             insert_student(objects: [{ name: $name, group_id: $groupId }]) {
                returning { id }
              }
            }""",
-        {"id": user_id, "name": name, "groupId": group_id},
+        {"name": name, "groupId": group_id},
     )
     return data["insert_student"]["returning"][0]["id"]
 
@@ -321,9 +323,7 @@ def reset(api: Api) -> None:
     )
     teacher_ids = [row["id"] for row in data["app_user"]]
 
-    # Студенты демо-групп. Группы принадлежат скрипту по имени, поэтому
-    # удаляются все студенты группы, а не только с корпоративной почтой:
-    # иначе на группе останутся записи, нарушающие внешний ключ.
+    # Студенты демо-групп; учётных записей у них нет.
     student_ids: list = []
     if group_ids:
         student_ids = api.ids_where("student", "group_id", group_ids)
@@ -439,16 +439,6 @@ def build_statuses(rng: random.Random, classes: list, students_by_group: dict,
 
 # ---------- адреса ----------
 
-def student_email(family: str, given: str, used: set) -> str:
-    """Почта студента в домене компании: и.фамилия, при коллизии — с номером."""
-    base = f"{translit(given)[0]}.{translit(family)}"
-    for suffix in ("", *[str(n) for n in range(2, 100)]):
-        candidate = f"{base}{suffix}@{EMAIL_DOMAIN}"
-        if candidate not in used:
-            return candidate
-    raise SystemExit(f"Не удалось подобрать адрес для {family} {given}")
-
-
 def teacher_emails() -> list:
     emails = []
     for teacher in TEACHERS:
@@ -519,7 +509,8 @@ def main() -> None:
                       for row in DEPARTMENTS]
     print(f"  кафедры: {len(department_ids)}")
 
-    # Учётные записи идут первыми: профили делят с ними первичный ключ.
+    # Учётные записи идут первыми: профиль преподавателя делит с ними ключ.
+    # Студенты учётных записей не имеют (решение владельца 2026-10-15).
     admin_id = insert_admin(api, ADMIN_EMAIL, password_hash)
     print(f"  администратор: {ADMIN_EMAIL} (id={admin_id})")
 
@@ -535,18 +526,14 @@ def main() -> None:
     print(f"  группы: {len(group_ids)}")
 
     students_by_group: dict = {}
-    used_emails = set(emails) | {ADMIN_EMAIL}
     for index, group in enumerate(GROUPS):
         students = []
         for n in range(args.students_per_group):
             family = FAMILY_NAMES[(index * args.students_per_group + n) % len(FAMILY_NAMES)]
             given = GIVEN_NAMES[(index * 7 + n * 3) % len(GIVEN_NAMES)]
-            email = student_email(family, given, used_emails)
-            used_emails.add(email)
             name = f"{family} {given}"
-            user_id = create_user(api, email, "STUDENT", password_hash)
-            sid = insert_student(api, user_id, name, group_ids[index])
-            students.append({"id": sid, "name": name, "email": email})
+            sid = insert_student(api, name, group_ids[index])
+            students.append({"id": sid, "name": name})
         students_by_group[group_ids[index]] = students
     print(f"  студенты: {sum(len(v) for v in students_by_group.values())}")
 
@@ -570,12 +557,11 @@ def main() -> None:
     absent = sum(1 for row in statuses if not row["present"])
     print(f"  отметки посещаемости: {len(statuses)} (пропусков: {absent})")
 
-    first_student = students_by_group[group_ids[0]][0]
     print()
     print("Готово. Вход в веб-клиент (http://localhost:3000/login), пароль у всех один:")
     print(f"  администратор  {ADMIN_EMAIL}")
     print(f"  преподаватель  {emails[0]}  ({full_name(TEACHERS[0])})")
-    print(f"  студент        {first_student['email']}  ({first_student['name']}, {GROUPS[0]['name']})")
+    print("  студенты учётных записей не имеют и в систему не входят")
     print()
     print("Пересоздать стенд: python3 scripts/seed_demo_data.py --reset")
 

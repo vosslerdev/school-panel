@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { BellRing, Loader2, RefreshCw } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -48,7 +48,7 @@ export function AlertsBoard() {
   const load = useCallback(async () => {
     const res = await adminApi<{ items: Ticket[] }>({ action: "list", status });
     if (res.errors) {
-      toast.error(res.errors.map((e) => e.message).join("; "));
+      toast({ message: res.errors.map((e) => e.message).join("; "), state: "error" });
       return;
     }
     setItems(res.data?.items ?? []);
@@ -63,10 +63,10 @@ export function AlertsBoard() {
     const res = await adminApi({ action: "answer", id, ...action });
     setBusy(null);
     if (res.errors) {
-      toast.error("Не удалось сохранить", { description: res.errors.map((e) => e.message).join("; ") });
+      toast({ message: "Не удалось сохранить", state: "error", description: res.errors.map((e) => e.message).join("; ") });
       return;
     }
-    toast.success("Сохранено");
+    toast({ message: "Сохранено", state: "success" });
     void load();
   };
 

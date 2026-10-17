@@ -2,14 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { loginWithAccessKey } from "@/lib/access-keys";
 import { writeAudit } from "@/lib/audit";
+import { blockedMinutes, clientIp, maxAttempts, noteFailure, resetAttempts } from "@/lib/attempt-limit";
 import { AuthUser, startSession } from "@/lib/session";
-
-import { maxAttempts, noteFailure, clientIp } from "@/lib/attempt-limit";
 
 // Вход преподавателя по ключу (AGENTS.md п.13) — до подключения SSO с Zitadel.
 // Ключ выдаёт администратор, действует 30 дней, даёт только роль TEACHER.
 
 const ATTEMPT_LIMIT = 20;
+const GLOBAL_ATTEMPT_LIMIT = 200;
 const ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
 
 export async function POST(req: NextRequest) {
@@ -20,19 +20,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, errors: [{ message: "Введите ключ" }] }, { status: 400 });
   }
 
-  const attemptKey = `key|${clientIp(req)}`;
-  if (maxAttempts(attemptKey, ATTEMPT_LIMIT, ATTEMPT_WINDOW_MS)) {
+  const attemptKeys = [`key|${clientIp(req)}`, "access-key-global"];
+  if (attemptKeys.some((k) => maxAttempts(k, k === "access-key-global" ? GLOBAL_ATTEMPT_LIMIT : ATTEMPT_LIMIT, ATTEMPT_WINDOW_MS))) {
+    const wait = blockedMinutes(
+      attemptKeys.map((k) => ({ key: k, limit: k === "access-key-global" ? GLOBAL_ATTEMPT_LIMIT : ATTEMPT_LIMIT })),
+      ATTEMPT_WINDOW_MS,
+    );
     return NextResponse.json(
-      { ok: false, errors: [{ message: "Слишком много попыток. Попробуйте позже." }] },
+      { ok: false, errors: [{ message: `Слишком много попыток. Подождите ${wait} мин.` }] },
       { status: 429 },
     );
   }
 
   const result = await loginWithAccessKey(key);
   if (!result.ok) {
-    noteFailure(attemptKey);
+    attemptKeys.forEach((k) => noteFailure(k, ATTEMPT_WINDOW_MS));
     return NextResponse.json({ ok: false, errors: [{ message: result.reason }] }, { status: 401 });
   }
+  attemptKeys.forEach((k) => resetAttempts(k));
 
   const user: AuthUser = { ...result.user, role: "TEACHER" };
   await startSession(user, {

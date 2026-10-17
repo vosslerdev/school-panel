@@ -9,6 +9,7 @@ import { prepareEmail } from "@/lib/validation";
 export { MAX_AVATAR_BYTES };
 
 const LIMITS = {
+  name: 200,
   bio: 2000,
   giftPrefs: 500,
   position: 200,
@@ -30,6 +31,8 @@ export interface MyProfile {
   id: number;
   role: string;
   email: string;
+  /** ФИО: у преподавателя из `teacher`, у администратора — из `app_user` */
+  name: string | null;
   avatar: string | null;
   bio: string | null;
   giftPrefs: string | null;
@@ -50,10 +53,12 @@ export async function getMyProfile(userId: number): Promise<MyProfile> {
       id: number;
       role: string;
       email: string;
+      name: string | null;
       avatar: string | null;
       bio: string | null;
       gift_prefs: string | null;
       teacher: {
+        name: string | null;
         phone: string | null;
         position: string | null;
         academic_degree: string | null;
@@ -68,8 +73,8 @@ export async function getMyProfile(userId: number): Promise<MyProfile> {
     await gqlAdmin(
       `query P($id: Int!) {
   row: app_user_by_pk(id: $id) {
-    id role email avatar bio gift_prefs
-    teacher { phone position academic_degree academic_title office avatar bio gift_prefs }
+    id role email name avatar bio gift_prefs
+    teacher { name phone position academic_degree academic_title office avatar bio gift_prefs }
   }
 }`,
       { id: userId },
@@ -89,6 +94,8 @@ export async function getMyProfile(userId: number): Promise<MyProfile> {
     id: r.id,
     role: r.role,
     email: r.email,
+    // ФИО живёт в teacher у преподавателя и в app_user у администратора
+    name: r.teacher?.name ?? r.name,
     avatar: social.avatar,
     bio: social.bio,
     giftPrefs: social.giftPrefs,
@@ -108,6 +115,9 @@ export async function getMyProfile(userId: number): Promise<MyProfile> {
 
 export interface ProfileInput {
   email?: string;
+  /** ФИО: у преподавателя пишется в `teacher.name`, у администратора — в
+   * `app_user.name` (у него строки `teacher` нет). */
+  name?: string | null;
   bio?: string;
   giftPrefs?: string;
   /** undefined — не менять, null — убрать, строка — data URL изображения */
@@ -142,6 +152,11 @@ export async function saveMyProfile(
     if ("error" in prepared) throw new Error(prepared.error);
     email = prepared.email;
   }
+  if (input.name !== undefined) {
+    const name = (input.name ?? "").trim();
+    if (name === "") throw new Error("ФИО не может быть пустым — оставьте поле как есть или впишите имя");
+    checkLength(name, LIMITS.name, "ФИО");
+  }
   checkLength(input.bio, LIMITS.bio, "О себе");
   checkLength(input.giftPrefs, LIMITS.giftPrefs, "Пожелания к подаркам");
   if (input.avatar !== undefined && input.avatar !== null) {
@@ -170,7 +185,8 @@ export async function saveMyProfile(
   }
   // Профиль преподавателя живёт в `teacher`: его читают коллеги, список
   // преподавателей и отчёты. Учётная запись правит только почту — права роли
-  // TEACHER на app_user ограничены колонкой email.
+  // TEACHER на app_user ограничены колонкой email. ФИО администратора, у
+  // которого строки `teacher` нет, лежит в app_user.name.
   for (const [key, column] of Object.entries(TEACHER_COLUMNS)) {
     const value = input.teacher?.[key as keyof TeacherProfile];
     if (value !== undefined) teacherSet[column] = value;
@@ -194,10 +210,12 @@ export async function saveMyProfile(
   }
 
   if (role === "TEACHER") {
+    if (input.name !== undefined) teacherSet.name = (input.name ?? "").trim();
     if (input.bio !== undefined) teacherSet.bio = input.bio;
     if (input.giftPrefs !== undefined) teacherSet.gift_prefs = input.giftPrefs;
     if (avatarRef !== undefined) teacherSet.avatar = avatarRef;
   } else {
+    if (input.name !== undefined) userSet.name = (input.name ?? "").trim();
     if (input.bio !== undefined) userSet.bio = input.bio;
     if (input.giftPrefs !== undefined) userSet.gift_prefs = input.giftPrefs;
     if (avatarRef !== undefined) userSet.avatar = avatarRef;

@@ -1,15 +1,16 @@
 import { requireRole } from "@/lib/require-session";
-import { getAllUsers } from "@/lib/users";
+import { getAllUsers, MAX_ADMINS } from "@/lib/users";
 import { AllUsersList } from "@/components/AllUsersList";
 import type { Role } from "@/lib/jwt";
 
 export const dynamic = "force-dynamic";
 
-const ROLES: Role[] = ["ADMIN", "TEACHER", "STUDENT"];
+const ROLES: Role[] = ["ADMIN", "TEACHER"];
 
-// Все пользователи системы: администраторы, преподаватели и студенты.
-// Доступно только администратору — с почтой, которой нет у преподавателя.
-// Поиск, фильтр роли и страницы приходят параметрами: q, role, page.
+// Все учётные записи: администраторы и преподаватели. Доступно только
+// администратору. Студентов здесь нет — учётные записи им не выдаются
+// (решение владельца 2026-10-15). Поиск, фильтр роли и страницы приходят
+// параметрами: q, role, page.
 export default async function Page({
   searchParams,
 }: {
@@ -30,6 +31,7 @@ export default async function Page({
       counts={data.counts}
       role={role}
       q={q}
+      maxAdmins={MAX_ADMINS}
     />
   );
 }

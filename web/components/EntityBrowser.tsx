@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Copy, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,7 @@ import {
   Row,
 } from "@/lib/entities";
 import { COMPANY_EMAIL_SUFFIX, withCompanyDomain } from "@/lib/company";
-import { MIN_PASSWORD_LENGTH, prepareEmail, validateEntityData } from "@/lib/validation";
+import { prepareEmail, validateEntityData } from "@/lib/validation";
 
 interface GqlError {
   message: string;
@@ -55,7 +55,7 @@ interface GqlError {
 interface ApiResponse<T> {
   data?: T;
   errors?: GqlError[];
-  generatedPassword?: string;
+  generatedCode?: string;
 }
 
 async function api<T>(entity: string, payload: Record<string, unknown>): Promise<ApiResponse<T>> {
@@ -89,7 +89,7 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<FormValues>({});
   const [formError, setFormError] = useState("");
-  const [issued, setIssued] = useState<{ email: string; password: string; teacher: string } | null>(null);
+  const [issued, setIssued] = useState<{ email: string; code: string; teacher: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
   const [options, setOptions] = useState<Record<string, Option[]>>({});
@@ -193,24 +193,24 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
     const payload = creating
       ? { action: "create", data }
       : { action: "update", id: editing!.id, data: form };
-    const res = await api<{ generatedPassword?: string }>(entity, payload);
+    const res = await api<{ generatedCode?: string }>(entity, payload);
     setSaving(false);
     if (res.errors) {
       setFormError(res.errors.map((e) => e.message).join("; "));
       return;
     }
 
-    // Пароль выданной учётной записи показывается один раз: админ передаёт
-    // его преподавателю, дальше преподаватель меняет его сам в профиле.
-    if (creating && cfg.userLinked && res.generatedPassword) {
+    // Код первого входа показывается один раз: админ передаёт его
+    // преподавателю, тот входит по коду и сам задаёт себе пароль.
+    if (creating && cfg.userLinked && res.generatedCode) {
       setIssued({
-        password: res.generatedPassword,
+        code: res.generatedCode,
         email: String(form.email ?? ""),
         teacher: String(form.name ?? ""),
       });
     }
 
-    toast.success(creating ? "Запись создана" : "Изменения сохранены");
+    toast({ message: creating ? "Запись создана" : "Изменения сохранены", state: "success" });
     closeForm();
     void load();
   };
@@ -221,13 +221,11 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
     setListError("");
     const res = await api(entity, { action: "delete", id: row.id });
     if (res.errors) {
-      toast.error("Не удалось удалить", {
-        description: res.errors.map((e) => e.message).join("; "),
-      });
+      toast({ message: "Не удалось удалить", state: "error", description: res.errors.map((e) => e.message).join("; ") });
       setListError(res.errors.map((e) => e.message).join("; "));
       return;
     }
-    toast.success(`«${label}» удалено`);
+    toast({ message: `«${label}» удалено`, state: "success" });
     void load();
   };
 
@@ -505,19 +503,10 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
                     </div>
                   </div>
                   <div className="grid gap-1.5">
-                    <Label htmlFor="new-password">
-                      Пароль учётной записи<span className="text-destructive"> *</span>
-                    </Label>
-                    <Input
-                      id="new-password"
-                      type="password"
-                      autoComplete="new-password"
-                      value={form.password ?? ""}
-                      onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      Не короче {MIN_PASSWORD_LENGTH} символов. Передайте пароль пользователю —
-                      восстановления пока нет.
+                    <Label>Первый вход</Label>
+                    <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                      Пароль не задаётся: после создания сервер выдаст одноразовый код из шести
+                      цифр. Преподаватель входит по нему и тут же задаёт себе пароль.
                     </p>
                   </div>
                 </>
@@ -577,22 +566,25 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
           <DialogHeader>
             <DialogTitle>Учётная запись создана</DialogTitle>
             <DialogDescription>
-              Передайте преподавателю — пароль показывается один раз.
+              Передайте преподавателю код первого входа — он показывается один раз и сгорает
+              после первого использования.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
             <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3">
               <div className="text-xs text-muted-foreground">логин (email)</div>
               <div className="text-sm font-medium">{issued?.email}</div>
-              <div className="mt-2 text-xs text-muted-foreground">пароль</div>
-              <div className="font-mono text-lg break-all">{issued?.password}</div>
+              <div className="mt-2 text-xs text-muted-foreground">код первого входа</div>
+              <div className="font-mono text-2xl tracking-[0.3em] tabular-nums">{issued?.code}</div>
             </div>
             <div className="flex gap-2">
               <Button
                 type="button"
                 onClick={() => {
-                  void navigator.clipboard.writeText(String(issued?.email) + "\n" + String(issued?.password));
-                  toast.success("Логин и пароль скопированы");
+                  void navigator.clipboard.writeText(
+                    `Логин: ${String(issued?.email)}\nКод первого входа: ${String(issued?.code)}`,
+                  );
+                  toast({ message: "Логин и код скопированы", state: "success" });
                 }}
               >
                 <Copy className="size-4" />

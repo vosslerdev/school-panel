@@ -78,10 +78,19 @@ services:
         psql -c "GRANT CREATE ON DATABASE postgres TO zitadel_user"
 
   # Внешний поставщик идентичности (P0 п.14): OIDC-вход преподавателей и
-  # администратора. Host-порт 8081 — 8080 занят Hasura; все ссылки в браузер
-  # идут через http://localhost:8081 (ExternalDomain/ExternalPort).
+  # администратора. Внутри контейнера Zitadel слушает 8080, наружу публикуем
+  # 8099 — 8080 на хосте занят Hasura, а 8081 нельзя: это дефолтный порт
+  # dev-сервера Expo/Metro мобильного клиента (`expo start`). При конфликте
+  # устройство в той же Wi-Fi по LAN IP получает вместо манифеста Expo ответ
+  # Zitadel «404 Instance not found» (Host = LAN IP не совпадает с доменом
+  # инстанса localhost). Все ссылки в браузере идут через
+  # http://localhost:8099 (ExternalDomain/ExternalPort).
+  # Версия 4.19.5 — последняя с исправлениями всех advisory из 4.x (в т.ч.
+  # GHSA-3gwm-5wx8-4gm6, обход 2FA в Login V2, патч 4.17.1) и без миграционных
+  # проблем на PostgreSQL 18: setup с нуля на 18 проверен 2026-10-15 (v4.11.0
+  # держали из-за бага миграций, который в 4.19.x уже не воспроизводится).
   zitadel:
-    image: ghcr.io/zitadel/zitadel:v4.11.0
+    image: ghcr.io/zitadel/zitadel:v4.19.5
     restart: unless-stopped
     depends_on:
       postgres:
@@ -91,8 +100,21 @@ services:
     command: 'start-from-init --masterkey "${ZITADEL_MASTERKEY}" --tlsMode disabled'
     environment:
       ZITADEL_EXTERNALDOMAIN: localhost
-      ZITADEL_EXTERNALPORT: 8081
+      ZITADEL_EXTERNALPORT: "8099"
       ZITADEL_EXTERNALSECURE: "false"
+      # То же, что --tlsMode disabled в команде ниже: подкоманда `ready`
+      # берёт TLS из конфигурации и по умолчанию стучится по https в
+      # plaintext-сервис — без этой переменной healthcheck вечно «unhealthy».
+      ZITADEL_TLS_ENABLED: "false"
+      # Логин UI: Login V2 для self-hosted — отдельный фронтенд
+      # ghcr.io/zitadel/zitadel-login, которого в стеке нет (монолит на
+      # /ui/v2/login/* отдаёт 404), а дефолт 4.19.5 — Required: true, из-за
+      # чего консоль и OIDC-вход уходят на этот 404. Возвращаем Login V1,
+      # который отдаёт монолит; его advisory (GHSA-4hgj-wm6c-q7p2) закрыт в
+      # 4.19.1. Значение действует только при создании инстанса — при смене
+      # пересоздайте базу zitadel. Возврат на Login V2: развернуть
+      # zitadel-login, задать ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_BASEURI.
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED: "false"
       # Подключение: из maintenance-базы postgres Zitadel создаёт свою базу.
       ZITADEL_DATABASE_POSTGRES_HOST: postgres
       ZITADEL_DATABASE_POSTGRES_PORT: 5432
@@ -108,7 +130,7 @@ services:
       ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: ${ZITADEL_ADMIN_PASSWORD:-RootPassword1!}
       ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED: "false"
     ports:
-      - "8081:8080"
+      - "8099:8080"
     healthcheck:
       test: ["CMD", "/app/zitadel", "ready"]
       interval: 10s

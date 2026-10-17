@@ -2,9 +2,27 @@
 
 import type { LucideIcon } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
+import type { Role } from "@/lib/jwt";
+
 // Общие «людские» примитивы для страниц-справочников (коллеги, все
 // пользователи, студенты, кураторство). Один источник правды для внешнего вида:
 // кольцо аватара, инициалы и контактные пилюли везде одинаковые.
+
+export const ROLE_LABEL: Record<Role, string> = {
+  ADMIN: "администратор",
+  TEACHER: "преподаватель",
+};
+
+/** Роль человека на карточке: администратора отличаем плотной плашкой. */
+export function RoleBadge({ role, className }: { role: Role; className?: string }) {
+  const label = role === "ADMIN" ? "админ" : "преподаватель";
+  return (
+    <Badge variant={role === "ADMIN" ? "default" : "secondary"} className={`text-[10px] ${className ?? ""}`}>
+      {label}
+    </Badge>
+  );
+}
 
 /** Градиенты колец: цвет выбирается по id, чтобы список не был стеной
  *  одинаковых серых кружков. */
@@ -38,12 +56,15 @@ export function PersonAvatar({
   name,
   avatar,
   className = "size-16",
+  initialsClassName = "text-sm",
   fallback,
 }: {
   id: number;
   name: string;
   avatar?: string | null;
   className?: string;
+  /** кегль инициалов — в большом аватаре визитки они должны быть крупнее */
+  initialsClassName?: string;
   fallback?: string;
 }) {
   return (
@@ -55,7 +76,9 @@ export function PersonAvatar({
         // eslint-disable-next-line @next/next/no-img-element
         <img src={avatar} alt={name} className="relative size-full rounded-full object-cover" />
       ) : (
-        <span className="absolute inset-0 grid place-items-center rounded-full bg-muted text-sm font-semibold text-muted-foreground">
+        <span
+          className={`absolute inset-0 grid place-items-center rounded-full bg-muted font-semibold text-muted-foreground ${initialsClassName}`}
+        >
           {initialsOf(name, fallback)}
         </span>
       )}

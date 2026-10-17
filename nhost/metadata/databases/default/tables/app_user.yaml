@@ -2,15 +2,6 @@ table:
   name: app_user
   schema: public
 object_relationships:
-  - name: student
-    using:
-      manual_configuration:
-        column_mapping:
-          id: id
-        insertion_order: null
-        remote_table:
-          name: student
-          schema: public
   - name: teacher
     using:
       manual_configuration:
@@ -30,13 +21,6 @@ select_permissions:
     permission:
       columns: "*"
       filter: {}
-      allow_aggregations: true
-  - role: STUDENT
-    permission:
-      columns: "*"
-      filter:
-        id:
-          _eq: X-Hasura-User-Id
       allow_aggregations: true
   - role: TEACHER
     permission:

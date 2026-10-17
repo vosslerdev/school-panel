@@ -2,29 +2,52 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Gift, LayoutGrid, List, Mail, MapPin, Phone, Search, Sparkles, UsersRound, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  Gift,
+  LayoutGrid,
+  List,
+  Mail,
+  MapPin,
+  Maximize2,
+  Phone,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  UserPlus,
+  UsersRound,
+  X,
+} from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { toast } from "@/components/ui/toast";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
 import { Pager } from "@/components/Pager";
+import { UserProfileDialog } from "@/components/UserProfileDialog";
 import {
   CARD_HAIRLINE,
   PERSON_CARD,
   PersonAvatar,
   PersonChip,
-  plural,
+  ROLE_LABEL,
+  RoleBadge,
 } from "@/components/people-primitives";
+import { COMPANY_EMAIL_SUFFIX, withCompanyDomain } from "@/lib/company";
 import type { UserCard } from "@/lib/users";
+import type { ProfileCard } from "@/lib/teacher";
 import type { Role } from "@/lib/jwt";
-
-const ROLE_LABEL: Record<Role, string> = {
-  ADMIN: "администратор",
-  TEACHER: "преподаватель",
-  STUDENT: "студент",
-};
 
 function filterHref(role: Role | "ALL", q: string): string {
   const params = new URLSearchParams();
@@ -34,39 +57,222 @@ function filterHref(role: Role | "ALL", q: string): string {
   return qs ? `/admin/users?${qs}` : "/admin/users";
 }
 
-function roleBadge(role: Role) {
-  if (role === "ADMIN") return <Badge className="text-[10px]">админ</Badge>;
-  if (role === "TEACHER") return <Badge variant="secondary" className="text-[10px]">преподаватель</Badge>;
-  return <Badge variant="outline" className="text-[10px]">студент</Badge>;
+/** Создание ещё одной учётной записи администратора. Пароль задаёт тот, кто
+ *  создаёт: новый администратор входит им по почте, а сбросить его пароль в
+ *  веб-клиенте нельзя (делает `scripts/create_user.py --reset`), поэтому
+ *  подтверждение в форме обязательно. */
+function AddAdminDialog({
+  open,
+  onOpenChange,
+  limitReached,
+  maxAdmins,
+  onCreated,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  limitReached: boolean;
+  maxAdmins: number;
+  onCreated: () => void;
+}) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const close = () => {
+    onOpenChange(false);
+    setEmail("");
+    setPassword("");
+    setRepeat("");
+    setError("");
+  };
+
+  const submit = async () => {
+    if (password !== repeat) {
+      setError("Пароли не совпадают");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    const res = await fetch("/api/admins", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      // домен компании дописывается сам, если введено только имя ящика
+      body: JSON.stringify({ email: withCompanyDomain(email), password }),
+    }).then((r) => r.json());
+    setBusy(false);
+    if (res.errors || !res.ok) {
+      setError((res.errors ?? []).map((e: { message: string }) => e.message).join("; ") || "Не удалось создать");
+      return;
+    }
+    toast({
+      message: "Администратор создан",
+      state: "success",
+      description: `${res.data.email} — передайте пароль новому администратору`,
+    });
+    onCreated();
+    close();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Новый администратор</DialogTitle>
+          <DialogDescription>
+            Учётная запись с правами администратора: полный доступ к данным, импорт и выгрузка.
+            Пароль задаётся здесь и показывается один раз — передайте его новому администратору,
+            сменить его в веб-клиенте нельзя. Всего администраторов может быть не больше {maxAdmins}.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="grid gap-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor="admin-email">Почта</Label>
+            <Input
+              id="admin-email"
+              type="email"
+              autoComplete="off"
+              placeholder={`фамилия${COMPANY_EMAIL_SUFFIX}`}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
+          <div className="grid gap-1.5 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="admin-password">Пароль</Label>
+              <Input
+                id="admin-password"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="admin-repeat">Ещё раз</Label>
+              <Input
+                id="admin-repeat"
+                type="password"
+                autoComplete="new-password"
+                value={repeat}
+                onChange={(e) => setRepeat(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void submit();
+                }}
+              />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Пароль — не меньше 8 символов. Домен {COMPANY_EMAIL_SUFFIX} подставится сам, если ввести
+            только имя ящика.
+          </p>
+          {error !== "" && <p className="text-sm text-destructive">{error}</p>}
+          {limitReached && (
+            <p className="flex items-start gap-2 rounded-xl border border-border/70 bg-muted/50 p-3 text-sm">
+              <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              <span className="text-muted-foreground">
+                Администраторов уже {maxAdmins} — это предел. Освободите место, удалив лишнюю учётную
+                запись, или обратитесь к тому, кто завёл стенд.
+              </span>
+            </p>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={close} disabled={busy}>
+            Отмена
+          </Button>
+          <Button onClick={() => void submit()} disabled={busy || limitReached || email === "" || password === ""}>
+            {busy ? <Spinner data-icon="inline-start" /> : <UserPlus data-icon="inline-start" />}
+            Создать
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Кнопка-вызов подробной визитки из правого верхнего угла карточки и строки. */
+
+/** Карточка списка в том же виде, что ждёт визитка (общий ProfileCard). */
+function toProfileCard(user: UserCard): ProfileCard {
+  return {
+    id: user.id,
+    kind: user.role,
+    name: user.name,
+    email: user.email,
+    avatar: user.avatar,
+    bio: user.bio,
+    giftPrefs: user.giftPrefs,
+    phone: user.phone,
+    position: user.position,
+    office: user.office,
+    academicDegree: user.academicDegree,
+    academicTitle: user.academicTitle,
+    place: user.place,
+    superior: user.superior,
+  };
+}
+
+/** Кнопка-вызов подробной визитки из правого верхнего угла карточки и строки. */
+function ProfileTrigger({ user, onOpen }: { user: UserCard; onOpen: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="icon"
+      onClick={onOpen}
+      aria-label={`Открыть профиль: ${user.name}`}
+      className="size-8 shrink-0 rounded-full bg-background/80 transition-colors hover:border-foreground/25 hover:bg-accent"
+    >
+      <Maximize2 className="size-3.5" />
+    </Button>
+  );
 }
 
 function UserCardView({
   user,
   expanded,
   onToggle,
+  onOpenProfile,
+  open,
   index,
 }: {
   user: UserCard;
   expanded: boolean;
   onToggle: () => void;
+  onOpenProfile: () => void;
+  open: boolean;
   index: number;
 }) {
   const subtitle = user.position ?? user.place ?? ROLE_LABEL[user.role];
   return (
     <Card
       style={{ animationDelay: `${Math.min(index, 11) * 45}ms` }}
-      className={PERSON_CARD}
+      className={open ? `${PERSON_CARD} ring-2 ring-foreground/20` : PERSON_CARD}
     >
       <div className={CARD_HAIRLINE} />
       <CardContent className="relative grid gap-4 p-5">
         <div className="flex items-start gap-4">
-          <PersonAvatar id={user.id} name={user.name} avatar={user.avatar} fallback={user.email} className="size-14" />
+          <button
+            type="button"
+            onClick={onOpenProfile}
+            aria-label={`Открыть профиль: ${user.name}`}
+            className="rounded-full transition-transform duration-200 hover:scale-105 motion-reduce:hover:scale-100"
+          >
+            <PersonAvatar id={user.id} name={user.name} avatar={user.avatar} fallback={user.email} className="size-14" />
+          </button>
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
               <h3 className="truncate text-[15px] leading-tight font-semibold tracking-tight">{user.name}</h3>
-              {roleBadge(user.role)}
+              <ProfileTrigger user={user} onOpen={onOpenProfile} />
             </div>
-            <p className="mt-0.5 truncate text-sm text-muted-foreground">{subtitle}</p>
+            <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
+              <span className="truncate">{subtitle}</span>
+              <RoleBadge role={user.role} className="shrink-0" />
+            </p>
           </div>
         </div>
 
@@ -118,23 +324,34 @@ function UserRowView({
   user,
   expanded,
   onToggle,
+  onOpenProfile,
+  open,
   index,
 }: {
   user: UserCard;
   expanded: boolean;
   onToggle: () => void;
+  onOpenProfile: () => void;
+  open: boolean;
   index: number;
 }) {
   return (
     <div
       style={{ animationDelay: `${Math.min(index, 11) * 28}ms` }}
-      className="animate-in fade-in slide-in-from-bottom-1 fill-mode-both motion-reduce:animate-none flex flex-wrap items-center gap-4 rounded-2xl border border-border/70 bg-card p-4 transition-colors duration-200 hover:border-foreground/15 hover:bg-accent/30"
+      className={`animate-in fade-in slide-in-from-bottom-1 fill-mode-both motion-reduce:animate-none flex flex-wrap items-center gap-4 rounded-2xl border border-border/70 bg-card p-4 transition-colors duration-200 hover:border-foreground/15 hover:bg-accent/30 ${open ? "ring-2 ring-foreground/20" : ""}`}
     >
-      <PersonAvatar id={user.id} name={user.name} avatar={user.avatar} fallback={user.email} className="size-12" />
+      <button
+        type="button"
+        onClick={onOpenProfile}
+        aria-label={`Открыть профиль: ${user.name}`}
+        className="rounded-full transition-transform duration-200 hover:scale-105 motion-reduce:hover:scale-100"
+      >
+        <PersonAvatar id={user.id} name={user.name} avatar={user.avatar} fallback={user.email} className="size-12" />
+      </button>
       <div className="min-w-[13rem] flex-1">
         <div className="flex items-center gap-2">
           <span className="truncate font-semibold tracking-tight">{user.name}</span>
-          {roleBadge(user.role)}
+          <RoleBadge role={user.role} />
         </div>
         <div className="truncate text-sm text-muted-foreground">{user.email}</div>
       </div>
@@ -164,6 +381,8 @@ function UserRowView({
         </Button>
       )}
 
+      <ProfileTrigger user={user} onOpen={onOpenProfile} />
+
       {expanded && user.bio && (
         <p className="w-full border-t border-border/70 pt-3 text-sm leading-relaxed whitespace-pre-wrap text-pretty">
           {user.bio}
@@ -174,7 +393,7 @@ function UserRowView({
 }
 
 /** Все пользователи системы. Поиск, фильтр роли и постраничность — на сервере,
- *  вид (плитка/список) и раскрытие карточек — на клиенте. */
+ *  вид (плитка/список) и раскрытие карточек, подробная визитка — на клиенте. */
 export function AllUsersList({
   items,
   total,
@@ -183,6 +402,7 @@ export function AllUsersList({
   counts,
   role,
   q,
+  maxAdmins,
 }: {
   items: UserCard[];
   total: number;
@@ -191,10 +411,17 @@ export function AllUsersList({
   counts: Record<Role, number>;
   role: Role | "ALL";
   q: string;
+  /** сколько учётных записей администратора допустимо (пропсывает страница:
+   *  константа живёт в server-only модуле и в клиент не попадает) */
+  maxAdmins: number;
 }) {
+  const router = useRouter();
   const [view, setView] = useState<"grid" | "list">("grid");
   const [expanded, setExpanded] = useState<number[]>([]);
-  const all = counts.ADMIN + counts.TEACHER + counts.STUDENT;
+  const [profile, setProfile] = useState<ProfileCard | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const all = counts.ADMIN + counts.TEACHER;
+  const adminsFull = counts.ADMIN >= maxAdmins;
 
   const toggle = (id: number) =>
     setExpanded((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -203,7 +430,6 @@ export function AllUsersList({
     { role: "ALL", label: "Все", count: all },
     { role: "ADMIN", label: "Администраторы", count: counts.ADMIN },
     { role: "TEACHER", label: "Преподаватели", count: counts.TEACHER },
-    { role: "STUDENT", label: "Студенты", count: counts.STUDENT },
   ];
 
   return (
@@ -212,11 +438,26 @@ export function AllUsersList({
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Все пользователи</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {total} из {all} учётных записей — аватары, контакты и почта всех, кто работает и учится в системе.
+            {total} из {all} учётных записей — аватары, контакты и почта всех, кто работает в системе.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setAddOpen(true)}
+            disabled={adminsFull}
+            title={
+              adminsFull
+                ? `Администраторов уже ${maxAdmins} — больше завести нельзя`
+                : "Создать ещё одну учётную запись администратора"
+            }
+          >
+            <UserPlus data-icon="inline-start" />
+            Администратор
+          </Button>
+
           <div className="relative w-full sm:w-72">
             <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
             <form method="get" action="/admin/users" className="contents">
@@ -304,6 +545,8 @@ export function AllUsersList({
               index={i}
               expanded={expanded.includes(user.id)}
               onToggle={() => toggle(user.id)}
+              onOpenProfile={() => setProfile(toProfileCard(user))}
+              open={profile?.id === user.id}
             />
           ))}
         </div>
@@ -316,18 +559,28 @@ export function AllUsersList({
               index={i}
               expanded={expanded.includes(user.id)}
               onToggle={() => toggle(user.id)}
+              onOpenProfile={() => setProfile(toProfileCard(user))}
+              open={profile?.id === user.id}
             />
           ))}
         </div>
       )}
 
+      <AddAdminDialog
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        limitReached={adminsFull}
+        maxAdmins={maxAdmins}
+        onCreated={() => router.refresh()}
+      />
+
+      <UserProfileDialog user={profile} onClose={() => setProfile(null)} />
+
       <Pager page={page} pages={pages} query={{ q, ...(role !== "ALL" ? { role } : {}) }} basePath="/admin/users" />
 
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Sparkles className="size-3.5" />
-        {role === "STUDENT"
-          ? `Всего ${plural(counts.STUDENT, "студент", "студента", "студентов")} в системе.`
-          : "У каждого преподавателя соцблок хранится в профиле — так его видят коллеги и студенты."}
+        Кнопка в углу карточки открывает подробный профиль — всё, что человек заполнил о себе.
       </p>
     </div>
   );

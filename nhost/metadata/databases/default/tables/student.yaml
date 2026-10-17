@@ -5,9 +5,6 @@ object_relationships:
   - name: group
     using:
       foreign_key_constraint_on: group_id
-  - name: user
-    using:
-      foreign_key_constraint_on: id
 array_relationships:
   - name: statuses
     using:
@@ -33,13 +30,6 @@ select_permissions:
     permission:
       columns: "*"
       filter: {}
-      allow_aggregations: true
-  - role: STUDENT
-    permission:
-      columns: "*"
-      filter:
-        id:
-          _eq: X-Hasura-User-Id
       allow_aggregations: true
   - role: TEACHER
     permission:

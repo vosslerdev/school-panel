@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { verifyDeviceSignature } from "@/lib/devices";
 import { gql, gqlAdmin, Runner } from "@/lib/graphql";
-import { getSession } from "@/lib/session";
+import { getSession, type Session } from "@/lib/session";
 
 // Кто выполняет запрос к кабинету преподавателя (P0 п.11–12).
 //
@@ -27,7 +27,8 @@ export interface Caller {
 }
 
 export type CallerResult =
-  | { ok: true; caller: Caller; run: Runner }
+  /** сессия есть только у веб-клиента: по устройству её нет, и в журнал действий пишем без неё */
+  | { ok: true; caller: Caller; run: Runner; session?: Session }
   | { ok: false; response: NextResponse };
 
 export function deny(message: string, status: number): CallerResult {
@@ -90,5 +91,6 @@ export async function requireTeacherCaller(req: NextRequest): Promise<CallerResu
     ok: true,
     caller: { role: session.role, id: session.id, via: "session" },
     run: gql,
+    session,
   };
 }

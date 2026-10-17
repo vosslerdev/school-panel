@@ -21,7 +21,7 @@ import { prepareEmail, validateEntityData } from "@/lib/validation";
 
 import { sessionActor, writeAudit } from "@/lib/audit";
 import { gql, gqlAdmin } from "@/lib/graphql";
-import { generatePassword, hashPassword } from "@/lib/password";
+import { issueLoginCode } from "@/lib/login-codes";
 import { getSession } from "@/lib/session";
 
 interface RouteParams {
@@ -105,26 +105,40 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         // можно обойти прямым POST-запросом в обход интерфейса.
         const data = formData(body.data);
         const problems = validateEntityData(cfg, data);
+        // Дисциплина уникальна тройкой (преподаватель, название, группа):
+        // constraint discipline_teacher_name_group_uq замаскировал бы отказ
+        // под «internal server error» — проверяем заранее и объясняем.
+        if (entity === "discipline" && problems.length === 0) {
+          const dup = await gql<{ items: { id: number }[] }>(
+            `query Dup($t: Int!, $n: String!, $g: Int!) {
+  items: discipline(where: { teacher_id: { _eq: $t }, name: { _eq: $n }, group_id: { _eq: $g } }, limit: 1) { id }
+}`,
+            { t: Number(data.teacher_id), n: String(data.name ?? "").trim(), g: Number(data.group_id) },
+          );
+          if (dup.data?.items.length) {
+            return badRequest([
+              "Такой предмет у этой группы этого преподавателя уже есть",
+            ]);
+          }
+        }
         let email = "";
         if (cfg.userLinked) {
           const prepared = prepareEmail(data.email ?? "");
           if ("error" in prepared) problems.push(prepared.error);
           else email = prepared.email;
-          // Пароль придумывает не администратор: сервер генерирует случайный
-          // и возвращает его ровно один раз в поле верхнего уровня ответа.
+          // Вместо временного пароля преподаватель получает одноразовый
+          // шестизначный код и входит по нему один раз (решение владельца
+          // 2026-10-15). Код выдаётся сервером и возвращается один раз.
         }
         if (problems.length > 0) return badRequest(problems);
 
         const normalized = cfg.userLinked ? { ...data, email } : data;
-        let generatedPassword: string | undefined;
         const { query, buildVariables } = buildCreateMutation(cfg);
-        let variables: Record<string, unknown>;
-        if (cfg.userLinked) {
-          generatedPassword = generatePassword();
-          variables = buildVariables(normalized, hashPassword(generatedPassword));
-        } else {
-          variables = buildVariables(normalized);
-        }
+        // У нового преподавателя пароля нет: password_hash остаётся NULL,
+        // пока он не задаст его сам после входа по коду.
+        const variables = cfg.userLinked
+          ? buildVariables(normalized, null)
+          : buildVariables(normalized);
         const res = await gql<{ insert_teacher?: { returning: { id: number }[] }; insert_student?: { returning: { id: number }[] } }>(
           query,
           variables,
@@ -140,7 +154,19 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
           entityId: createdId,
           summary: `Создание: ${cfg.title.toLowerCase()} ${normalized[cfg.labelField] ?? ""}`.trim(),
         });
-        return NextResponse.json({ ok: true, data: res.data, generatedPassword });
+
+        let generatedCode: string | undefined;
+        if (cfg.userLinked && createdId !== null) {
+          const issued = await issueLoginCode(createdId, session.id);
+          generatedCode = issued.code;
+          await writeAudit(sessionActor(session), {
+            action: "code_issue",
+            entity: "teacher",
+            entityId: createdId,
+            summary: "Выдан код первого входа преподавателю",
+          });
+        }
+        return NextResponse.json({ ok: true, data: res.data, generatedCode });
       }
 
       case "update": {
@@ -182,14 +208,12 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         // должны быть переназначены или удалены администратором заранее.
         // Constellation маскирует FK-нарушение под «internal server error»,
         // поэтому проверяем зависимости заранее и объясняем по-человечески.
-        if (cfg.userLinked) {
-          const guard = await dependentsCount(cfg, id);
-          if (guard !== null) {
-            return NextResponse.json(
-              { ok: false, errors: [{ message: guard }] },
-              { status: 409 },
-            );
-          }
+        const guard = await dependentsCount(cfg, id);
+        if (guard !== null) {
+          return NextResponse.json(
+            { ok: false, errors: [{ message: guard }] },
+            { status: 409 },
+          );
         }
 
         // Профиль и учётная запись удаляются строго по порядку: сначала профиль,
@@ -207,16 +231,20 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         if (!profile.data || (!profile.data.delete_teacher_by_pk && !profile.data.delete_student_by_pk)) {
           return NextResponse.json({ ok: false, errors: [{ message: "Профиль не найден" }], status: 404 });
         }
-        const account = await gql(`mutation Del($id: Int!) { delete_app_user_by_pk(id: $id) { id } }`, { id });
-        if (!account.errors) {
-          await writeAudit(sessionActor(session), {
-            action: "delete",
-            entity,
-            entityId: id,
-            summary: `Удаление: ${cfg.title.toLowerCase()} #${id}`,
-          });
+        // Учётная запись есть только у преподавателя; профиль студента самодостаточен.
+        if (cfg.userLinked) {
+          const account = await gql(`mutation Del($id: Int!) { delete_app_user_by_pk(id: $id) { id } }`, { id });
+          if (account.errors) {
+            return NextResponse.json(account);
+          }
         }
-        return NextResponse.json(account);
+        await writeAudit(sessionActor(session), {
+          action: "delete",
+          entity,
+          entityId: id,
+          summary: `Удаление: ${cfg.title.toLowerCase()} #${id}`,
+        });
+        return NextResponse.json({ data: { ok: true } });
       }
 
         default:

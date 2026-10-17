@@ -13,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { SoundToggle } from "@/components/ui/sound";
 import { Spinner } from "@/components/ui/spinner";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import type { SessionUser } from "@/components/SidebarNav";
@@ -21,7 +22,6 @@ import { Role } from "@/lib/jwt";
 const ROLE_LABEL: Record<Role, string> = {
   ADMIN: "администратор",
   TEACHER: "преподаватель",
-  STUDENT: "студент",
 };
 
 function initials(name: string | null, email: string): string {
@@ -87,6 +87,13 @@ export function UserMenu({ user }: { user: SessionUser }) {
                   <UserRound />
                   Профиль
                 </a>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={(event) => event.preventDefault()}
+                className="justify-between gap-2"
+              >
+                Звуки интерфейса
+                <SoundToggle className="size-6 text-muted-foreground" />
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />

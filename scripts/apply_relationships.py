@@ -15,7 +15,8 @@ RELATIONSHIPS = [
     ("object", "teacher", "user", {"foreign_key_constraint_on": "id"}),
     ("object", "device", "teacher", {"foreign_key_constraint_on": "id"}),
     ("object", "device", "user", {"manual_configuration": {"remote_table": {"schema": "public", "name": "app_user"}, "column_mapping": {"id": "id"}}}),
-    ("object", "student", "user", {"foreign_key_constraint_on": "id"}),
+    # student.user больше не существует: учётных записей у студентов нет
+    # (решение владельца 2026-10-15), профиль самодостаточен
     ("object", "student", "group", {"foreign_key_constraint_on": "group_id"}),
     ("object", "discipline", "teacher", {"foreign_key_constraint_on": "teacher_id"}),
     ("object", "discipline", "group", {"foreign_key_constraint_on": "group_id"}),
@@ -37,14 +38,16 @@ RELATIONSHIPS = [
     # ключи входа: чей ключ — в админском списке ключей; created_by остаётся
     # колонкой (relationship нельзя назвать именем существующей колонки)
     ("object", "teacher_login_key", "teacher", {"foreign_key_constraint_on": "teacher_id"}),
+    # коды входа: чей код — в админском списке «Коды и ключи входа»
+    ("object", "login_code", "teacher", {"foreign_key_constraint_on": "teacher_id"}),
     # тикет поддержки: кто автор и кто ответил (страницы «Помощь» и «Алерты»)
     ("object", "support_ticket", "user", {"foreign_key_constraint_on": "user_id"}),
     ("object", "support_ticket", "admin", {"foreign_key_constraint_on": "admin_id"}),
     # журнал действий: кто совершил запись (в админском журнале)
     ("object", "audit_log", "actor", {"foreign_key_constraint_on": "actor_id"}),
-    # user -> профиль: FK на стороне профиля, нужна ручная конфигурация
+    # user -> профиль: FK на стороне профиля, нужна ручная конфигурация.
+    # Связи на student нет: учётных записей у студентов нет (2026-10-15).
     ("object", "app_user", "teacher", {"manual_configuration": {"remote_table": {"schema": "public", "name": "teacher"}, "column_mapping": {"id": "id"}}}),
-    ("object", "app_user", "student", {"manual_configuration": {"remote_table": {"schema": "public", "name": "student"}, "column_mapping": {"id": "id"}}}),
     ("array", "study_group", "students", {"foreign_key_constraint_on": {"table": {"schema": "public", "name": "student"}, "columns": ["group_id"]}}),
     ("array", "study_group", "disciplines", {"foreign_key_constraint_on": {"table": {"schema": "public", "name": "discipline"}, "columns": ["group_id"]}}),
     ("array", "teacher", "disciplines", {"foreign_key_constraint_on": {"table": {"schema": "public", "name": "discipline"}, "columns": ["teacher_id"]}}),
@@ -54,12 +57,36 @@ RELATIONSHIPS = [
 ]
 
 
+# Связи, убранные из RELATIONSHIPS: снимаются явно, иначе остались бы
+# в metadata после «already exist»-пропусков.
+REMOVED_RELATIONSHIPS = [
+    # учётных записей у студентов больше нет (решение владельца 2026-10-15)
+    ("student", "user"),
+    ("app_user", "student"),
+]
+
+
 def metadata(call_type: str, args: dict) -> object:
     payload = json.dumps({"type": call_type, "args": args}).encode()
     req = urllib.request.Request(HASURA, data=payload, headers=HEADERS, method="POST")
     with urllib.request.urlopen(req) as resp:
         return json.load(resp)
 
+
+removed, kept, failed_drop = [], [], []
+for table, name in REMOVED_RELATIONSHIPS:
+    try:
+        metadata(
+            "pg_drop_relationship",
+            {"source": "default", "table": {"schema": "public", "name": table}, "relationship": name},
+        )
+        removed.append(f"{table}.{name}")
+    except urllib.error.HTTPError as e:
+        body = e.read().decode()
+        if "does not exist" in body or "not found" in body:
+            kept.append(f"{table}.{name}")
+        else:
+            failed_drop.append(f"{table}.{name}: {body}")
 
 created, skipped, failed = [], [], []
 for rel_type, table, name, using in RELATIONSHIPS:
@@ -76,9 +103,13 @@ for rel_type, table, name, using in RELATIONSHIPS:
     except Exception as e:
         failed.append(f"{table}.{name}: {e}")
 
+print("removed:", removed)
+print("not present:", kept)
 print("created:", created)
 print("skipped (already exist):", skipped)
+for f in failed_drop:
+    print(f"ERROR drop {f}")
 for f in failed:
     print(f"ERROR {f}")
-if failed:
+if failed or failed_drop:
     raise SystemExit(1)

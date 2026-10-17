@@ -5,6 +5,12 @@ export const dynamic = "force-dynamic";
 
 export default async function Page() {
   const session = await requireRole(["TEACHER", "ADMIN"]);
-  // Администратору календарь открывается на его учётку, как и кабинет.
-  return <ScheduleCalendar teacherId={session.id} />;
+  // Администратору сначала выбирается преподаватель (разбор тикетов), затем
+  // открывается его расписание; преподаватель видит только своё.
+  return (
+    <ScheduleCalendar
+      teacherId={session.role === "ADMIN" ? 0 : session.id}
+      canPick={session.role === "ADMIN"}
+    />
+  );
 }

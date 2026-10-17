@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Camera, Gift, Loader2, Mail, Phone, Save, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { Camera, Gift, Loader2, Mail, Phone, Save, Trash2, UserRound } from "lucide-react";
+import { toast } from "@/components/ui/toast";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,6 +22,7 @@ export interface MyProfile {
   id: number;
   role: string;
   email: string;
+  name: string | null;
   avatar: string | null;
   bio: string | null;
   giftPrefs: string | null;
@@ -70,6 +71,7 @@ function fileToAvatar(file: File): Promise<string> {
 export function MyProfileEditor({ profile, isTeacher }: { profile: MyProfile; isTeacher: boolean }) {
   const initial = useRef(profile);
   const [email, setEmail] = useState(profile.email);
+  const [name, setName] = useState(profile.name ?? "");
   const [phone, setPhone] = useState(profile.teacher?.phone ?? "");
   const [position, setPosition] = useState(profile.teacher?.position ?? "");
   const [academicDegree, setAcademicDegree] = useState(profile.teacher?.academicDegree ?? "");
@@ -85,14 +87,14 @@ export function MyProfileEditor({ profile, isTeacher }: { profile: MyProfile; is
   const pickFile = async (file: File | undefined) => {
     if (!file) return;
     if (file.size > 8 * 1024 * 1024) {
-      toast.error("Файл больше 8 МБ — выберите поменьше");
+      toast({ message: "Файл больше 8 МБ — выберите поменьше", state: "error" });
       return;
     }
     try {
       setAvatar(await fileToAvatar(file));
       setAvatarDirty(true);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Не удалось обработать изображение");
+      toast({ message: e instanceof Error ? e.message : "Не удалось обработать изображение", state: "error" });
     }
   };
 
@@ -101,6 +103,10 @@ export function MyProfileEditor({ profile, isTeacher }: { profile: MyProfile; is
     const data: Record<string, unknown> = {};
     if (part === "account") {
       data.email = email;
+      // ФИО пишется туда, где оно живёт: у преподавателя — в teacher.name,
+      // у администратора — в app_user.name. Пустое поле отправляем как есть:
+      // сервер не даст сохранить пустое ФИО.
+      if (name.trim() !== "") data.name = name.trim();
     } else if (part === "teacher") {
       data.teacher = { phone, position, academicDegree, academicTitle, office };
     } else {
@@ -111,18 +117,18 @@ export function MyProfileEditor({ profile, isTeacher }: { profile: MyProfile; is
     const res = await profileApi({ action: "save", data });
     setSaving(null);
     if (res.errors) {
-      toast.error("Не удалось сохранить", { description: res.errors.map((e) => e.message).join("; ") });
+      toast({ message: "Не удалось сохранить", state: "error", description: res.errors.map((e) => e.message).join("; ") });
       return;
     }
-    if (part === "account") initial.current = { ...initial.current, email };
+    if (part === "account") initial.current = { ...initial.current, email, name: name.trim() || null };
     if (part === "social") {
       setAvatarDirty(false);
       initial.current = { ...initial.current, avatar, bio, giftPrefs };
     }
-    toast.success("Сохранено");
+    toast({ message: "Сохранено", state: "success" });
   };
 
-  const initials = (profile.teacher?.position || profile.email).slice(0, 2).toUpperCase();
+  const initials = (name.trim() || profile.teacher?.position || profile.email).slice(0, 2).toUpperCase();
 
   return (
     <div className="grid gap-4">
@@ -130,7 +136,7 @@ export function MyProfileEditor({ profile, isTeacher }: { profile: MyProfile; is
         <div>
           <h2 className="text-base font-semibold">Мой профиль</h2>
           <p className="text-sm text-muted-foreground">
-            Аватар, контакты и немного о себе — это увидят коллеги и студенты.
+            Имя, аватар, контакты и немного о себе — это увидят коллеги и студенты.
           </p>
         </div>
       </div>
@@ -190,18 +196,34 @@ export function MyProfileEditor({ profile, isTeacher }: { profile: MyProfile; is
       <Card>
         <CardHeader>
           <div>
-            <CardTitle className="text-base">Контакты</CardTitle>
-            <CardDescription>Почта для входа в систему</CardDescription>
+            <CardTitle className="text-base">{isTeacher ? "Имя и контакты" : "Имя и контакты"}</CardTitle>
+            <CardDescription>
+              {isTeacher
+                ? "ФИО видят коллеги, студенты и отчёты; почта — логин в систему"
+                : "ФИО видно в списке пользователей и в шапке панели; почта — логин в систему"}
+            </CardDescription>
           </div>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-1.5">
+            <Label htmlFor="pf-name">
+              <UserRound className="size-3.5" /> ФИО
+            </Label>
+            <Input
+              id="pf-name"
+              value={name}
+              maxLength={200}
+              placeholder="Иванов Иван Иванович"
+              onChange={(e) => setName(e.target.value)}
+            />
+          </div>
           <div className="grid gap-1.5">
             <Label htmlFor="pf-email">
               <Mail className="size-3.5" /> Почта
             </Label>
             <Input id="pf-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
-          <div>
+          <div className="sm:col-span-2">
             <Button type="button" disabled={saving === "account"} onClick={() => void save("account")}>
               {saving === "account" ? <Loader2 className="animate-spin" /> : <Save />} Сохранить
             </Button>

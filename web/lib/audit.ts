@@ -74,14 +74,14 @@ export async function getAuditLog(
         user_agent: string | null;
         via: string | null;
         created_at: string;
-        actor: { teacher: { name: string } | null; student: { name: string } | null } | null;
+        actor: { teacher: { name: string } | null } | null;
       }[];
       total: { aggregate: { count: number } };
     }>(
       `query Log($where: audit_log_bool_exp!, $limit: Int!, $offset: Int!) {
   items: audit_log(where: $where, order_by: { created_at: desc }, limit: $limit, offset: $offset) {
     id action entity entity_id summary actor_email ip user_agent via created_at
-    actor { teacher { name } student { name } }
+    actor { teacher { name } }
   }
   total: audit_log_aggregate(where: $where) { aggregate { count } }
 }`,
@@ -107,7 +107,7 @@ export async function getAuditLog(
       entityId: r.entity_id,
       summary: r.summary,
       actorEmail: r.actor_email,
-      actorName: r.actor?.teacher?.name ?? r.actor?.student?.name ?? null,
+      actorName: r.actor?.teacher?.name ?? null,
       ip: r.ip,
       userAgent: r.user_agent,
       via: r.via,

@@ -1,9 +1,13 @@
-"""Permissions ролей TEACHER и STUDENT через Hasura Metadata API.
+"""Permissions роли TEACHER через Hasura Metadata API.
 
 Смысл: роль из access-токена приходит в Constellation как x-hasura-role, а
 row-level фильтры ниже ограничивают выборку собственными данными
 (AGENTS.md, P0 п.9). Сессионная переменная — x-hasura-user-id, она кладётся
-в JWT web/lib/jwt.ts и совпадает с app_user.id (== teacher.id / student.id).
+в JWT web/lib/jwt.ts и совпадает с app_user.id (== teacher.id).
+
+Роли STUDENT больше нет: по ТЗ клиентами системы являются только
+преподаватели и администратор, студенты учётных записей не имеют
+(решение владельца 2026-10-15) — скрипт заодно снимает её прежние права.
 
 Чтение и запись разграничены намеренно (решение владельца, CHANGELOG):
 
@@ -91,13 +95,15 @@ TEACHER_WRITE += [
     ("discipline", "delete", OWN),
 ]
 
-# Профиль: учётная запись правит только почту; аватар, био и подарки живут
-# в профиле преподавателя (teacher). password_hash и роль через это право
-# менять нельзя — колонок нет в списке.
+# Профиль: ФИО, телефон, работа, аватар, био и подарки живут в профиле
+# преподавателя (teacher) — их видят коллеги и отчёты; учётная запись правит
+# только почту (у администратора, у которого строки teacher нет, ФИО лежит в
+# app_user.name и правами ADMIN меняется без этого правила). password_hash и
+# роль через это правило менять нельзя — колонок нет в списке.
 TEACHER_WRITE += [
     ("app_user", "update", {"id": ME}, ["email"]),
     ("teacher", "update", {"id": ME}, [
-        "phone", "position", "academic_degree", "academic_title", "office",
+        "name", "phone", "position", "academic_degree", "academic_title", "office",
         "avatar", "bio", "gift_prefs",
     ]),
 ]
@@ -119,15 +125,9 @@ TEACHER_WRITE += [
 
 # ---------- STUDENT ----------
 
-# Студенту доступен собственный профиль и данные своей группы.
-STUDENT = [
-    ("student", "select", {"id": ME}),
-    ("app_user", "select", {"id": ME}),
-    ("study_group", "select", {"students": {"id": ME}}),
-    ("discipline", "select", {"group": {"students": {"id": ME}}}),
-    ("class", "select", {"discipline": {"group": {"students": {"id": ME}}}}),
-    ("status", "select", {"student": {"id": ME}}),
-]
+# Роли STUDENT нет: студенты не входят в систему, отдельных прав у них не
+# остаётся. Прежние permissions роли снимаются в main().
+RETIRED_ROLES: list[str] = ["STUDENT"]
 
 
 def metadata(call_type: str, args: dict, ignore: tuple[str, ...] = ()) -> dict:
@@ -149,7 +149,7 @@ def table(name: str) -> dict:
 
 def main() -> None:
     applied: list[str] = []
-    role_rules = {"TEACHER": TEACHER + TEACHER_WRITE, "STUDENT": STUDENT}
+    role_rules = {"TEACHER": TEACHER + TEACHER_WRITE}
 
     # Чистка прежних правил роли: иначе после изменения схемы фильтров
     # останутся старые, более широкие permissions.
@@ -162,6 +162,18 @@ def main() -> None:
                     {"source": "default", "table": table(tbl), "role": role},
                     ignore=("does not exist",),
                 )
+
+    # Права несуществующих ролей снимаются со всех таблиц.
+    dropped: list[str] = []
+    for role in RETIRED_ROLES:
+        for tbl in tracked:
+            for kind in ("select", "insert", "update", "delete"):
+                metadata(
+                    f"pg_drop_{kind}_permission",
+                    {"source": "default", "table": table(tbl), "role": role},
+                    ignore=("does not exist",),
+                )
+                dropped.append(f"{role} {kind} {tbl}")
 
     for role, rules in role_rules.items():
         for tbl, kind, row_filter, *rest in rules:
@@ -185,6 +197,10 @@ def main() -> None:
     print("created permissions:")
     for line in applied:
         print("  " + line)
+    if dropped:
+        print("dropped permissions of retired roles:")
+        for line in dropped:
+            print("  " + line)
 
 
 if __name__ == "__main__":

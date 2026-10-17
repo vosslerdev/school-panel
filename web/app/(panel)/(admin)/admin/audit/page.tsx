@@ -6,7 +6,7 @@ import { AuditLogTable } from "@/components/AuditLogTable";
 export const dynamic = "force-dynamic";
 
 // Журнал действий: кто и что менял в системе. Только администратор —
-// к таблице audit_log у ролей TEACHER/STUDENT прав нет.
+// к таблице audit_log у роли TEACHER прав нет.
 export default async function Page({
   searchParams,
 }: {

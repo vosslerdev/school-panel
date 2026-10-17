@@ -9,6 +9,7 @@ import {
   BookOpen,
   ClipboardCheck,
   Building2,
+  CalendarClock,
   CalendarDays,
   CalendarX,
   GraduationCap,
@@ -80,6 +81,7 @@ const NAV: NavGroup[] = [
     items: [
       { href: "/workspace", label: "Дашборд", icon: Presentation },
       { href: "/calendar", label: "Календарь", icon: CalendarX },
+      { href: "/planning", label: "Планирование", icon: CalendarClock },
       { href: "/absences", label: "Пропуски", icon: ClipboardCheck },
       { href: "/teacher/subjects", label: "Предметы", icon: BookOpen },
       { href: "/teacher/students", label: "Студенты", icon: Users },
@@ -94,7 +96,7 @@ const NAV: NavGroup[] = [
       { href: "/alerts", label: "Алерты", icon: BellRing },
       { href: "/admin/audit", label: "Журнал действий", icon: ScrollText },
       { href: "/admin/devices", label: "Устройства", icon: Smartphone },
-      { href: "/access-keys", label: "Ключи входа", icon: KeyRound },
+      { href: "/access-keys", label: "Коды и ключи входа", icon: KeyRound },
       { href: "/profile", label: "Аккаунты", icon: UserRound },
     ],
   },
@@ -114,7 +116,6 @@ const NAV: NavGroup[] = [
 const ROLE_LABEL: Record<Role, string> = {
   ADMIN: "панель администратора",
   TEACHER: "кабинет преподавателя",
-  STUDENT: "кабинет студента",
 };
 
 /** Пункты, доступные преподавателю: администратору показываем все. */

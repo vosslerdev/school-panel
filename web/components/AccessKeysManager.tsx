@@ -2,7 +2,7 @@
 
 import { Copy, KeyRound, Ban } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -85,7 +85,7 @@ export function AccessKeysManager() {
   const load = useCallback(async () => {
     const res = await api<{ keys: KeyRow[] }>({ action: "list" });
     if (res.errors) {
-      toast.error(res.errors.map((e) => e.message).join("; "));
+      toast({ message: res.errors.map((e) => e.message).join("; "), state: "error" });
       setKeys([]);
       return;
     }
@@ -113,7 +113,7 @@ export function AccessKeysManager() {
     });
     setBusy(false);
     if (res.errors) {
-      toast.error(res.errors.map((e) => e.message).join("; "));
+      toast({ message: res.errors.map((e) => e.message).join("; "), state: "error" });
       return;
     }
     const teacher = teachers.find((t) => String(t.id) === teacherId);
@@ -131,24 +131,24 @@ export function AccessKeysManager() {
     }
     const res = await api({ action: "revoke", id: key.id });
     if (res.errors) {
-      toast.error(res.errors.map((e) => e.message).join("; "));
+      toast({ message: res.errors.map((e) => e.message).join("; "), state: "error" });
       return;
     }
-    toast.success("Ключ отозван");
+    toast({ message: "Ключ отозван", state: "success" });
     void load();
   };
 
   const copyKey = async () => {
     if (!issued) return;
     await navigator.clipboard.writeText(issued.key);
-    toast.success("Ключ скопирован");
+    toast({ message: "Ключ скопирован", state: "success" });
   };
 
   return (
     <section className="grid gap-5">
       <div>
-        <h1 className="text-xl font-semibold">Ключи входа</h1>
-        <p className="text-sm text-muted-foreground">
+        <h2 className="text-base font-semibold">Ключи входа</h2>
+        <p className="mt-0.5 text-sm text-muted-foreground">
           Преподаватель входит по ключу вместо пароля. Ключ показывается один раз, действует{" "}
           {ACCESS_KEY_TTL_DAYS} дней, при перевыпуске прежний ключ перестаёт работать.
         </p>

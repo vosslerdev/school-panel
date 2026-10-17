@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { cn } from "cn";
 import {
   Building2,
   Gift,
@@ -8,6 +9,7 @@ import {
   LayoutGrid,
   List,
   MapPin,
+  Maximize2,
   Phone,
   Search,
   ShieldCheck,
@@ -29,17 +31,43 @@ import {
   PersonChip,
   plural,
 } from "@/components/people-primitives";
-import type { Colleague } from "@/lib/teacher";
+import { UserProfileDialog } from "@/components/UserProfileDialog";
+import type { Colleague, ProfileCard } from "@/lib/teacher";
+
+/** Клик по самой карточке человека открывает подробную визитку — то же окно,
+ *  что у администратора на «Все пользователях». Вложенные кнопки и ссылки
+ *  (телефон, «читать целиком») остаются отдельными действиями. */
+function personClickProps(open: () => void) {
+  return {
+    role: "button" as const,
+    tabIndex: 0,
+    "aria-haspopup": "dialog" as const,
+    onClick: open,
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        open();
+      }
+    },
+  };
+}
+
+/** Клик по вложенному действию не должен открывать визитку. */
+function stop(e: React.SyntheticEvent) {
+  e.stopPropagation();
+}
 
 function PersonCard({
   person,
   expanded,
   onToggle,
+  onOpenProfile,
   index,
 }: {
   person: Colleague;
   expanded: boolean;
   onToggle: () => void;
+  onOpenProfile: () => void;
   index: number;
 }) {
   const title = [person.academicDegree, person.academicTitle].filter(Boolean).join(", ");
@@ -48,7 +76,9 @@ function PersonCard({
   return (
     <Card
       style={{ animationDelay: `${Math.min(index, 11) * 45}ms` }}
-      className={PERSON_CARD}
+      className={cn(PERSON_CARD, "cursor-pointer")}
+      title="Открыть подробный профиль"
+      {...personClickProps(onOpenProfile)}
     >
       {/* тонкая акцентная полоса сверху — появляется при наведении */}
       <div className={CARD_HAIRLINE} />
@@ -61,11 +91,14 @@ function PersonCard({
               <h3 className="truncate text-[15px] leading-tight font-semibold tracking-tight">
                 {person.name}
               </h3>
-              {isAdmin && (
-                <Badge variant="outline" className="shrink-0 gap-1 border-foreground/20 text-[10px]">
-                  <ShieldCheck className="size-3" /> админ
-                </Badge>
-              )}
+              <span className="pointer-events-none flex shrink-0 items-center gap-1.5">
+                {isAdmin && (
+                  <Badge variant="outline" className="gap-1 border-foreground/20 text-[10px]">
+                    <ShieldCheck className="size-3" /> админ
+                  </Badge>
+                )}
+                <Maximize2 className="size-3.5 text-muted-foreground" />
+              </span>
             </div>
             <p className="mt-0.5 truncate text-sm text-muted-foreground">
               {person.position ?? (isAdmin ? "администратор системы" : "преподаватель")}
@@ -82,9 +115,11 @@ function PersonCard({
         {(person.phone || person.office) && (
           <div className="flex flex-wrap gap-1.5">
             {person.phone && (
-              <PersonChip icon={Phone} href={`tel:${person.phone.replace(/[^\d+]/g, "")}`}>
-                {person.phone}
-              </PersonChip>
+              <span onClick={stop} onKeyDown={stop}>
+                <PersonChip icon={Phone} href={`tel:${person.phone.replace(/[^\d+]/g, "")}`}>
+                  {person.phone}
+                </PersonChip>
+              </span>
             )}
             {person.office && (
               <PersonChip icon={MapPin}>
@@ -113,7 +148,10 @@ function PersonCard({
                 type="button"
                 variant="link"
                 className="mt-1 h-auto p-0 text-xs font-medium"
-                onClick={onToggle}
+                onClick={(e) => {
+                  stop(e);
+                  onToggle();
+                }}
               >
                 Читать целиком
               </Button>
@@ -123,7 +161,10 @@ function PersonCard({
                 type="button"
                 variant="link"
                 className="mt-1 h-auto p-0 text-xs font-medium"
-                onClick={onToggle}
+                onClick={(e) => {
+                  stop(e);
+                  onToggle();
+                }}
               >
                 Свернуть
               </Button>
@@ -149,11 +190,13 @@ function PersonRow({
   person,
   expanded,
   onToggle,
+  onOpenProfile,
   index,
 }: {
   person: Colleague;
   expanded: boolean;
   onToggle: () => void;
+  onOpenProfile: () => void;
   index: number;
 }) {
   const title = [person.academicDegree, person.academicTitle].filter(Boolean).join(", ");
@@ -161,17 +204,22 @@ function PersonRow({
   return (
     <div
       style={{ animationDelay: `${Math.min(index, 11) * 30}ms` }}
-      className="animate-in fade-in slide-in-from-bottom-1 fill-mode-both motion-reduce:animate-none flex flex-wrap items-center gap-4 rounded-2xl border border-border/70 bg-card p-4 transition-colors duration-200 hover:border-foreground/15 hover:bg-accent/30"
+      className="animate-in fade-in slide-in-from-bottom-1 fill-mode-both motion-reduce:animate-none flex cursor-pointer flex-wrap items-center gap-4 rounded-2xl border border-border/70 bg-card p-4 transition-colors duration-200 hover:border-foreground/15 hover:bg-accent/30"
+      title="Открыть подробный профиль"
+      {...personClickProps(onOpenProfile)}
     >
       <PersonAvatar id={person.id} name={person.name} avatar={person.avatar} className="size-12" />
       <div className="min-w-[13rem] flex-1">
         <div className="flex items-center gap-2">
           <span className="truncate font-semibold tracking-tight">{person.name}</span>
-          {isAdmin && (
-            <Badge variant="outline" className="shrink-0 text-[10px]">
-              админ
-            </Badge>
-          )}
+          <span className="pointer-events-none flex shrink-0 items-center gap-1.5">
+            {isAdmin && (
+              <Badge variant="outline" className="text-[10px]">
+                админ
+              </Badge>
+            )}
+            <Maximize2 className="size-3.5 text-muted-foreground" />
+          </span>
         </div>
         <div className="truncate text-sm text-muted-foreground">
           {person.position ?? (isAdmin ? "администратор системы" : "преподаватель")}
@@ -181,9 +229,11 @@ function PersonRow({
 
       <div className="flex flex-wrap items-center gap-1.5">
         {person.phone && (
-          <PersonChip icon={Phone} href={`tel:${person.phone.replace(/[^\d+]/g, "")}`}>
-            {person.phone}
-          </PersonChip>
+          <span onClick={stop} onKeyDown={stop}>
+            <PersonChip icon={Phone} href={`tel:${person.phone.replace(/[^\d+]/g, "")}`}>
+              {person.phone}
+            </PersonChip>
+          </span>
         )}
         {person.office && (
           <PersonChip icon={MapPin}>
@@ -198,8 +248,17 @@ function PersonRow({
       </div>
 
       {(person.bio || person.giftPrefs) && (
-        <Button type="button" variant="ghost" size="sm" className="text-xs" onClick={onToggle}>
-          {expanded ? "Свернуть" : "Подробнее"}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="text-xs"
+          onClick={(e) => {
+            stop(e);
+            onToggle();
+          }}
+        >
+          {expanded ? "Свернуть" : "Показать целиком"}
         </Button>
       )}
 
@@ -229,9 +288,22 @@ export function ColleaguesList({
 }) {
   const [view, setView] = useState<"grid" | "list">("grid");
   const [expanded, setExpanded] = useState<number[]>([]);
+  const [profile, setProfile] = useState<ProfileCard | null>(null);
 
   const toggle = (id: number) =>
     setExpanded((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  // Визитка открывается сразу по данным списка, а кафедра и руководитель
+  // подставляются запросом: в permissions роли TEACHER этих связей нет.
+  const openProfile = (person: Colleague) => {
+    setProfile({ ...person, email: null, place: null, superior: null });
+    void fetch(`/api/colleagues/${person.id}`)
+      .then((r) => r.json())
+      .then((r: { data?: { card?: ProfileCard } }) => {
+        if (r.data?.card) setProfile(r.data.card);
+      })
+      .catch(() => undefined);
+  };
 
   return (
     <div className="grid gap-5">
@@ -328,6 +400,7 @@ export function ColleaguesList({
               index={i}
               expanded={expanded.includes(person.id)}
               onToggle={() => toggle(person.id)}
+              onOpenProfile={() => openProfile(person)}
             />
           ))}
         </div>
@@ -340,17 +413,21 @@ export function ColleaguesList({
               index={i}
               expanded={expanded.includes(person.id)}
               onToggle={() => toggle(person.id)}
+              onOpenProfile={() => openProfile(person)}
             />
           ))}
         </div>
       )}
+
+      <UserProfileDialog user={profile} onClose={() => setProfile(null)} />
 
       <Pager page={page} pages={pages} query={{ q }} basePath="/teacher/colleagues" />
 
       {total > 0 && (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Sparkles className="size-3.5" />
-          Профили видны всем сотрудникам — учитывайте это, заполняя «о себе» и подарки.
+          Клик по карточке открывает подробный профиль. Данные видны всем сотрудникам — учитывайте
+          это, заполняя «о себе» и подарки.
         </p>
       )}
     </div>

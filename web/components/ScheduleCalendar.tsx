@@ -33,7 +33,8 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
+import { TeacherPicker } from "@/components/TeacherPicker";
 
 interface ClassItem {
   id: number;
@@ -122,7 +123,33 @@ const groupBundles = (classItems: ClassItem[]): SlotBundle[] => {
   return [...slots.values()];
 };
 
-export function ScheduleCalendar({ teacherId }: { teacherId: number }) {
+export function ScheduleCalendar({ teacherId, canPick = false }: { teacherId: number; canPick?: boolean }) {
+  const [picked, setPicked] = useState(0);
+  const active = canPick ? picked : teacherId;
+
+  if (canPick && !active) {
+    return (
+      <div className="grid gap-4">
+        <h2 className="text-base font-semibold">Календарь расписания</h2>
+        <TeacherPicker value={0} onChange={setPicked} />
+        <p className="text-sm text-muted-foreground">
+          Выберите преподавателя, чтобы открыть его расписание и журнал посещаемости.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-4">
+      {canPick && <TeacherPicker value={active} onChange={setPicked} />}
+      {/* key пересоздаёт календарь при смене преподавателя: события и журнал
+          не должны оставаться от предыдущего выбора. */}
+      <ScheduleCalendarBody key={active} teacherId={active} />
+    </div>
+  );
+}
+
+function ScheduleCalendarBody({ teacherId }: { teacherId: number }) {
   const [classItems, setClassItems] = useState<ClassItem[] | null>(null);
 
   const load = useCallback(() => {
@@ -138,7 +165,7 @@ export function ScheduleCalendar({ teacherId }: { teacherId: number }) {
           data?: { items: ClassItem[]; group_sizes: Record<number, number> };
         }) => {
           if (res.errors) {
-            toast.error(res.errors.map((e) => e.message).join("; "));
+            toast({ message: res.errors.map((e) => e.message).join("; "), state: "error" });
           }
           setClassItems(res.data?.items ?? []);
         },
@@ -217,13 +244,11 @@ function ScheduleCalendarLoaded({
     setBusy(false);
     const payload = res as { errors?: { message: string }[]; data?: { ok: boolean } };
     if (payload.errors || !payload.data) {
-      toast.error("Не удалось создать пару", {
-        description: (payload.errors ?? []).map((e) => e.message).join("; "),
-      });
+      toast({ message: "Не удалось создать пару", state: "error", description: (payload.errors ?? []).map((e) => e.message).join("; ") });
       return;
     }
     setCreateOpen(false);
-    toast.success("Пара добавлена в расписание");
+    toast({ message: "Пара добавлена в расписание", state: "success" });
     reload();
   };
 
@@ -244,9 +269,7 @@ function ScheduleCalendarLoaded({
         }).then((r) => r.json());
         const payload = res as { errors?: { message: string }[]; data?: RosterData };
         if (payload.errors || !payload.data) {
-          toast.error("Не удалось открыть занятие", {
-            description: (payload.errors ?? []).map((e) => e.message).join("; "),
-          });
+          toast({ message: "Не удалось открыть занятие", state: "error", description: (payload.errors ?? []).map((e) => e.message).join("; ") });
           return;
         }
         setRoster(payload.data);
@@ -293,9 +316,7 @@ function ScheduleCalendarLoaded({
       if (res.errors) {
         setMarks((p) => ({ ...p, [studentId]: prev }));
         if (kind === "late") setLateFor((p) => ({ ...p, [studentId]: null }));
-        toast.error("Не удалось отметить", {
-          description: res.errors.map((e: { message: string }) => e.message).join("; "),
-        });
+        toast({ message: "Не удалось отметить", state: "error", description: res.errors.map((e: { message: string }) => e.message).join("; ") });
         return;
       }
       const label =
@@ -304,7 +325,7 @@ function ScheduleCalendarLoaded({
           : kind === "late"
             ? `Опоздал на ${minutes} мин`
             : "Присутствует";
-      toast.success(label);
+      toast({ message: label, state: "success" });
     },
     [roster, marks, teacherId],
   );

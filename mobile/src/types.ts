@@ -30,6 +30,18 @@ export interface GroupsOverview {
   absences: Record<number, number>;
 }
 
+export interface TeacherProfile {
+  name: string;
+  email: string | null;
+  department: string | null;
+  position: string | null;
+  academic_degree: string | null;
+  academic_title: string | null;
+  phone: string | null;
+  office: string | null;
+  bio: string | null;
+}
+
 export interface AbsencesData {
   student: { id: number; name: string; group: { name: string } };
   absences: {

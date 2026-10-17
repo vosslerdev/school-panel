@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,7 +19,7 @@ export function ChangePasswordCard() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (next !== repeat) {
-      toast.error("Новый пароль не совпадает с повтором");
+      toast({ message: "Новый пароль не совпадает с повтором", state: "error" });
       return;
     }
     setPending(true);
@@ -31,13 +31,13 @@ export function ChangePasswordCard() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(json.errors?.map((err: { message: string }) => err.message).join("; ") ?? "Не удалось сменить пароль");
+        toast({ message: json.errors?.map((err: { message: string }) => err.message).join("; ") ?? "Не удалось сменить пароль", state: "error" });
         return;
       }
       setCurrent("");
       setNext("");
       setRepeat("");
-      toast.success("Пароль изменён. Другие сессии завершены.");
+      toast({ message: "Пароль изменён. Другие сессии завершены.", state: "success" });
     } finally {
       setPending(false);
     }

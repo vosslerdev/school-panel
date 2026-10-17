@@ -12,9 +12,14 @@ export type AuditAction =
   | "password_change"
   | "key_issue"
   | "key_revoke"
+  | "code_issue"
+  | "code_revoke"
   | "device_invite"
   | "device_revoke"
   | "import"
+  | "class_create"
+  | "class_delete"
+  | "report_export"
   | "profile_update"
   | "login"
   | "logout";
@@ -27,9 +32,14 @@ export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   password_change: "Смена пароля",
   key_issue: "Выдача ключа",
   key_revoke: "Отзыв ключа",
+  code_issue: "Выдача кода входа",
+  code_revoke: "Отзыв кода входа",
   device_invite: "Приглашение устройства",
   device_revoke: "Отзыв устройства",
   import: "Импорт данных",
+  class_create: "Создание пары",
+  class_delete: "Удаление пары",
+  report_export: "Выгрузка отчёта",
   profile_update: "Изменение профиля",
   login: "Вход",
   logout: "Выход",
@@ -39,6 +49,7 @@ export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
 export const LOGIN_VIA_LABEL: Record<string, string> = {
   password: "пароль",
   access_key: "ключ входа",
+  code: "код первого входа",
   sso: "SSO (Zitadel)",
 };
 

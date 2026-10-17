@@ -3,7 +3,7 @@
 Обратная операция к scripts/export_metadata.py. Нужна, чтобы восстановить
 metadata на чистом стенде (после пересоздания контейнера или `--reset`
 сида) — без неё Hasura поднялся бы без отслеживаемых таблиц проекта и без
-permissions ролей ADMIN/TEACHER/STUDENT.
+permissions ролей ADMIN/TEACHER.
 
 Запуск (стек должен быть запущен):
     python3 scripts/apply_metadata.py            # применить как есть

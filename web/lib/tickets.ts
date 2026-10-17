@@ -22,7 +22,7 @@ interface TicketRow {
   admin_reply: string | null;
   created_at: string;
   updated_at: string;
-  user: { email: string; teacher: { name: string } | null; student: { name: string } | null } | null;
+  user: { email: string; teacher: { name: string } | null } | null;
 }
 
 function must<T>(res: { data?: T; errors?: { message: string }[] }): Promise<T> {
@@ -41,14 +41,14 @@ function toTicket(row: TicketRow): Ticket {
     adminReply: row.admin_reply,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    authorName: row.user?.teacher?.name ?? row.user?.student?.name ?? "Преподаватель",
+    authorName: row.user?.teacher?.name ?? "Преподаватель",
     authorEmail: row.user?.email ?? null,
   };
 }
 
 const FIELDS = `
   id subject body status admin_reply created_at updated_at
-  user { email teacher { name } student { name } }`;
+  user { email teacher { name } }`;
 
 /** Свои тикеты — для преподавателя (страница «Помощь»). */
 export async function getMyTickets(userId: number, run: Runner = gql): Promise<Ticket[]> {

@@ -1,9 +1,9 @@
 import { PanelBreadcrumb } from "@/components/PanelBreadcrumb";
+import { ReminderBell } from "@/components/ReminderBell";
 import { SessionRenewer } from "@/components/SessionRenewer";
 import { SidebarNav } from "@/components/SidebarNav";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { Toaster } from "@/components/ui/sonner";
 import { Session } from "@/lib/session";
 import { getSession } from "@/lib/session";
 
@@ -26,10 +26,10 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />
           <PanelBreadcrumb />
+          <ReminderBell />
         </header>
         <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">{children}</div>
       </SidebarInset>
-      <Toaster richColors position="top-center" />
     </SidebarProvider>
   );
 }

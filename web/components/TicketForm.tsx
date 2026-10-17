@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { LifeBuoy, Loader2, MessageSquarePlus, Send } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -55,19 +55,19 @@ export function TicketForm() {
     const res = await ticketsApi<{ ticket: Ticket }>({ action: "create", subject, body });
     setSaving(false);
     if (res.errors) {
-      toast.error("Не удалось отправить", { description: res.errors.map((e) => e.message).join("; ") });
+      toast({ message: "Не удалось отправить", state: "error", description: res.errors.map((e) => e.message).join("; ") });
       return;
     }
     setSubject("");
     setBody("");
-    toast.success("Тикет отправлен администратору");
+    toast({ message: "Тикет отправлен администратору", state: "success" });
     void load();
   };
 
   const load = async () => {
     const res = await ticketsApi<{ items: Ticket[] }>({ action: "list" });
     if (res.errors) {
-      toast.error(res.errors.map((e) => e.message).join("; "));
+      toast({ message: res.errors.map((e) => e.message).join("; "), state: "error" });
       return;
     }
     setItems(res.data?.items ?? []);

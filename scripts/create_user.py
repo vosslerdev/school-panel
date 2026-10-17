@@ -10,9 +10,11 @@
     python3 scripts/create_user.py --email admin --role ADMIN
     python3 scripts/create_user.py --email ivanov --role TEACHER \
         --teacher --name "Иванов Иван Иванович"
-    python3 scripts/create_user.py --email a.petrov --role STUDENT \
-        --student --group-id 1
     python3 scripts/create_user.py --email admin --reset
+
+Студентов этим скриптом создавать нельзя: учётных записей у студентов нет
+(решение владельца 2026-10-15) — студенты заводятся как профили через
+веб-клиент (администратор или куратор группы).
 """
 
 import argparse
@@ -106,21 +108,13 @@ mutation Insert($id: Int!, $name: String!) {
 }
 """
 
-INSERT_STUDENT = """
-mutation Insert($id: Int!, $name: String!, $groupId: Int!) {
-  insert_student(objects: [{ id: $id, name: $name, group_id: $groupId }]) { returning { id name } }
-}
-"""
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Создание пользователя системы учёта посещаемости")
     parser.add_argument("--email", required=True, help="имя ящика (домен @%s подставится)" % EMAIL_DOMAIN)
-    parser.add_argument("--role", default="ADMIN", choices=["ADMIN", "TEACHER", "STUDENT"])
-    parser.add_argument("--name", default=None, help="ФИО профиля (преподавателя/студента)")
-    parser.add_argument("--group-id", type=int, default=None, help="Группа для STUDENT")
+    parser.add_argument("--role", default="ADMIN", choices=["ADMIN", "TEACHER"])
+    parser.add_argument("--name", default=None, help="ФИО профиля (преподавателя)")
     parser.add_argument("--teacher", action="store_true", help="Создать профиль преподавателя")
-    parser.add_argument("--student", action="store_true", help="Создать профиль студента")
     parser.add_argument("--reset", action="store_true", help="Сбросить пароль существующего")
     args = parser.parse_args()
 
@@ -150,14 +144,6 @@ def main() -> None:
     if args.teacher:
         name = args.name or email
         print("профиль преподавателя:", graphql(INSERT_TEACHER, {"id": user_id, "name": name}))
-    if args.student:
-        if not args.group_id:
-            raise SystemExit("для STUDENT нужен --group-id")
-        name = args.name or email
-        print(
-            "профиль студента:",
-            graphql(INSERT_STUDENT, {"id": user_id, "name": name, "groupId": args.group_id}),
-        )
 
 
 if __name__ == "__main__":

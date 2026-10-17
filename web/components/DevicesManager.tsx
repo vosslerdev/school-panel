@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Ban, Smartphone, Ticket } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -65,7 +65,7 @@ export function DevicesManager() {
   const load = useCallback(async () => {
     setLoading(true);
     const res = await api<{ devices: DeviceRow[]; invitations: InvitationRow[] }>({ action: "list" });
-    if (res.errors) toast.error(res.errors[0].message);
+    if (res.errors) toast({ message: res.errors[0].message, state: "error" });
     else if (res.data) {
       setDevices(res.data.devices);
       setInvitations(res.data.invitations);
@@ -88,7 +88,7 @@ export function DevicesManager() {
 
   const invite = async () => {
     if (!teacherId) {
-      toast.error("Выберите преподавателя");
+      toast({ message: "Выберите преподавателя", state: "error" });
       return;
     }
     const res = await api<{ code: string; expires_at: string }>({
@@ -96,7 +96,7 @@ export function DevicesManager() {
       teacher_id: Number(teacherId),
     });
     if (res.errors || !res.data) {
-      toast.error(res.errors?.[0].message ?? "Ошибка");
+      toast({ message: res.errors?.[0].message ?? "Ошибка", state: "error" });
       return;
     }
     const name = teachers.find((t) => String(t.id) === teacherId)?.label ?? "";
@@ -108,9 +108,9 @@ export function DevicesManager() {
   const revoke = async (d: DeviceRow) => {
     if (!window.confirm(`Отозвать устройство преподавателя «${d.teacher.name}»?`)) return;
     const res = await api({ action: "revoke", id: d.id });
-    if (res.errors) toast.error(res.errors[0].message);
+    if (res.errors) toast({ message: res.errors[0].message, state: "error" });
     else {
-      toast.success("Устройство отозвано");
+      toast({ message: "Устройство отозвано", state: "success" });
       void load();
     }
   };

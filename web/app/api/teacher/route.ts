@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { requireTeacherCaller } from "@/lib/device-auth";
 
+import { deletePlannedClass, listPlannedClasses } from "@/lib/planning";
+import { getReminders } from "@/lib/reminders";
+import { sessionActor, writeAudit } from "@/lib/audit";
+
 import {
   curatorAddStudent,
   curatorRemoveStudent,
@@ -9,13 +13,18 @@ import {
   getAbsencesSummary,
   getClassForTeacher,
   getCuratorGroups,
+  getDisciplineGrid,
   getGroupSizes,
   getGroupsOverview,
+  getMyDisciplines,
   getRoster,
   getSchedule,
+  getStudentAbsences,
   getSubjectsManage,
   getTeacherDashboard,
+  getTeacherProfile,
   classCreate,
+  saveTeacherProfile,
   setPresence,
   subjectAssignGroups,
   subjectCreate,
@@ -147,17 +156,25 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ data });
       }
       case "class_create": {
-        await classCreate(
-          teacherId,
-          {
-            disciplineId: Number(body.discipline_id),
-            date: String(body.date ?? ""),
-            timeStart: String(body.time_start ?? ""),
-            timeEnd: String(body.time_end ?? ""),
-            room: String(body.room ?? ""),
-          },
-          run,
-        );
+        const input = {
+          disciplineId: Number(body.discipline_id),
+          date: String(body.date ?? ""),
+          timeStart: String(body.time_start ?? ""),
+          timeEnd: String(body.time_end ?? ""),
+          room: String(body.room ?? ""),
+        };
+        await classCreate(teacherId, input, run);
+        // Журнал действий пишет только веб-клиент: у запроса с устройства сессии нет.
+        if (auth.session) {
+          await writeAudit(sessionActor(auth.session), {
+            action: "class_create",
+            entity: "class",
+            summary: `Пара создана: ${input.date}, ${input.timeStart}–${input.timeEnd}${
+              input.room ? `, ауд. ${input.room}` : ""
+            }`,
+            meta: input,
+          });
+        }
         return NextResponse.json({ data: { ok: true } });
       }
       case "subjects_manage": {
@@ -198,6 +215,33 @@ export async function POST(req: NextRequest) {
         const items = await getAbsencesSummary(run);
         return NextResponse.json({ data: { items } });
       }
+      case "my_disciplines": {
+        const items = await getMyDisciplines(teacherId, run);
+        return NextResponse.json({ data: { items } });
+      }
+      case "discipline_grid": {
+        const grid = await getDisciplineGrid(teacherId, Number(body.discipline_id), run);
+        return NextResponse.json({ data: grid });
+      }
+      case "student_absences": {
+        const data = await getStudentAbsences(Number(body.student_id), run);
+        return NextResponse.json({ data });
+      }
+      case "profile_get": {
+        const profile = await getTeacherProfile(teacherId, run);
+        return NextResponse.json({ data: profile });
+      }
+      case "profile_save": {
+        await saveTeacherProfile(teacherId, {
+          phone: String(body.phone ?? ""),
+          office: String(body.office ?? ""),
+          position: String(body.position ?? ""),
+          academic_degree: String(body.academic_degree ?? ""),
+          academic_title: String(body.academic_title ?? ""),
+          bio: String(body.bio ?? ""),
+        }, run);
+        return NextResponse.json({ data: { ok: true } });
+      }
       case "curator_groups": {
         const items = await getCuratorGroups(teacherId, run);
         return NextResponse.json({ data: { items } });
@@ -207,7 +251,6 @@ export async function POST(req: NextRequest) {
           teacherId,
           Number(body.group_id),
           String(body.name ?? ""),
-          String(body.email ?? ""),
           run,
         );
         return NextResponse.json({ data: res });
@@ -224,6 +267,33 @@ export async function POST(req: NextRequest) {
       }
       case "curator_remove_student": {
         await curatorRemoveStudent(teacherId, Number(body.student_id), run);
+        return NextResponse.json({ data: { ok: true } });
+      }
+      // Планирование: заметки преподавателя о парах, которые нужно добавить в
+      // календарь. Пара создаётся существующим `class_create`, здесь — список
+      // запланированного на будущее и удаление лишнего.
+      case "reminders": {
+        const data = await getReminders(teacherId, run);
+        return NextResponse.json({ data });
+      }
+      case "plan_list": {
+        const from = /^\d{4}-\d{2}-\d{2}$/.test(String(body.from ?? ""))
+          ? String(body.from)
+          : new Date().toISOString().slice(0, 10);
+        const items = await listPlannedClasses(teacherId, from, run);
+        return NextResponse.json({ data: { items } });
+      }
+      case "plan_delete": {
+        const classId = Number(body.class_id);
+        await deletePlannedClass(teacherId, classId, run);
+        if (auth.session) {
+          await writeAudit(sessionActor(auth.session), {
+            action: "class_delete",
+            entity: "class",
+            entityId: classId,
+            summary: `Пара удалена из расписания (id ${classId})`,
+          });
+        }
         return NextResponse.json({ data: { ok: true } });
       }
       default:

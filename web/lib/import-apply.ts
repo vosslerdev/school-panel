@@ -1,7 +1,7 @@
 import "server-only";
 
 import { gqlAdmin } from "@/lib/graphql";
-import { generatePassword, hashPassword } from "@/lib/password";
+import { issueLoginCode } from "@/lib/login-codes";
 import { prepareEmail } from "@/lib/validation";
 import { guessYear, norm, normTime, suggestEmails, teacherMatches } from "@/lib/import-teachers";
 import type { ParsedClass } from "@/lib/import-schedule";
@@ -125,13 +125,13 @@ export interface ApplyResult {
   duplicates: number;
   blocked: { date: string; group: string; reason: string }[];
   /** Показывается один раз: email + временный пароль новых преподавателей. */
-  credentials: { name: string; email: string; password: string }[];
+  /** показывается один раз: email + код первого входа новых преподавателей */
+  credentials: { name: string; email: string; code: string }[];
 }
 
 export async function applyImport({ classes, createTeachers }: ApplyInput): Promise<ApplyResult> {
   const groups = await fetchRows("study_group");
   const teachers = await fetchRows("teacher");
-  const disciplines = await fetchRows("discipline");
   const groupByName = new Map(groups.map((g) => [norm(g.name), g]));
 
   let created_groups = 0;
@@ -167,18 +167,19 @@ export async function applyImport({ classes, createTeachers }: ApplyInput): Prom
     }
     taken.add(prepared.email);
 
-    const generatedPassword = generatePassword();
+    // Учётная запись создаётся без пароля (миграция 1793254400000_login_code):
+    // преподаватель входит по одноразовому коду и сам задаёт пароль.
     const res = await gqlAdmin<{ items: { returning: { id: number; name: string }[] } }>(
-      `mutation T($name: String!, $email: String!, $hash: String!) {
+      `mutation T($name: String!, $email: String!) {
   items: insert_teacher(objects: [{
     name: $name,
     position: "Преподаватель",
     academic_degree: "",
     academic_title: "",
-    user: { data: { email: $email, password_hash: $hash, role: "TEACHER" } }
+    user: { data: { email: $email, password_hash: null, role: "TEACHER" } }
   }]) { returning { id name } }
 }`,
-      { name, email: prepared.email, hash: hashPassword(generatedPassword) },
+      { name, email: prepared.email },
     );
     const row = res.data?.items.returning[0];
     if (res.errors || !row) {
@@ -188,8 +189,9 @@ export async function applyImport({ classes, createTeachers }: ApplyInput): Prom
       );
       continue;
     }
-    // пароль собирается по ходу цикла: показывается один раз в отчёте импорта
-    credentials.push({ name: row.name, email: prepared.email, password: generatedPassword });
+    const issued = await issueLoginCode(row.id, null);
+    // код собирается по ходу цикла: показывается один раз в отчёте импорта
+    credentials.push({ name: row.name, email: prepared.email, code: issued.code });
     teacherOutcome.set(norm(name), row);
     teachers.push(row);
     created_teachers++;
@@ -209,19 +211,19 @@ export async function applyImport({ classes, createTeachers }: ApplyInput): Prom
     ),
   );
 
-  // ключи дисциплин: имя|группа|преподаватель
+  // ключи дисциплин: имя|группа|преподаватель. Один запрос сразу со всеми
+  // полями: раньше два независимых списка сшивались по индексу массива, при
+  // несовпадении порядка пары пропускались — импорт пересоздавал существующие
+  // дисциплины (дубли, см. миграцию 1793340800000_discipline_unique).
   const disciplineByTriple = new Map<string, number>();
-  const disciplineMeta = await gqlAdmin<{ items: { id: number; group_id: number; teacher_id: number }[] }>(
-    `query D { items: discipline { id group_id teacher_id } }`,
-  );
+  const disciplineMeta = await gqlAdmin<{
+    items: { id: number; name: string; group_id: number; teacher_id: number }[];
+  }>(`query D { items: discipline { id name group_id teacher_id } }`);
   if (disciplineMeta.errors || !disciplineMeta.data) {
     throw new Error(disciplineMeta.errors?.[0].message ?? "Ошибка запроса дисциплин");
   }
-  for (const [i, d] of disciplines.entries()) {
-    const extra = disciplineMeta.data.items[i];
-    if (extra && extra.id === d.id) {
-      disciplineByTriple.set(`${norm(d.name)}|${extra.group_id}|${extra.teacher_id}`, d.id);
-    }
+  for (const d of disciplineMeta.data.items) {
+    disciplineByTriple.set(`${norm(d.name)}|${d.group_id}|${d.teacher_id}`, d.id);
   }
 
   for (const c of classes) {

@@ -8,9 +8,10 @@ import { prepareEmail, validatePassword } from "@/lib/validation";
 
 // Смена пароля учётной записи администратором (сценарий «забыли пароль» или
 // выдача временного). Пользователя можно указать напрямую (user_id — это
-// app_user.id == teacher.id / student.id) или найти по почте либо телефону
-// из профиля. Пароль можно задать вручную или получить сгенерированный:
-// он показывается один раз в ответе, в БД уходит только scrypt-хеш.
+// app_user.id == teacher.id) или найти по почте либо телефону из профиля.
+// Пароль можно задать вручную или получить сгенерированный: он показывается
+// один раз в ответе, в БД уходит только scrypt-хеш. Студентам пароли не
+// выдаются: учётных записей у них нет (решение владельца 2026-10-15).
 //
 // После смены все активные сессии пользователя завершаются — со старым
 // паролем войти больше нельзя.
@@ -24,7 +25,6 @@ interface UserRow {
   email: string;
   role: string;
   teacher: { name: string; phone: string | null } | null;
-  student: { name: string; phone: string | null } | null;
 }
 
 interface PublicUser {
@@ -38,11 +38,10 @@ interface PublicUser {
 const digits = (value: string): string => value.replace(/\D+/g, "");
 
 function toPublicUser(user: UserRow): PublicUser {
-  const profile = user.teacher ?? user.student;
   return {
     id: user.id,
     role: user.role,
-    name: profile?.name ?? user.email,
+    name: user.teacher?.name ?? user.email,
     email: user.email,
   };
 }
@@ -53,7 +52,6 @@ async function loadUsers(): Promise<UserRow[]> {
   items: app_user(order_by: { id: asc }) {
     id email role
     teacher { name phone }
-    student { name phone }
   }
 }`,
   );
@@ -114,9 +112,7 @@ export async function POST(req: NextRequest) {
           { status: 400 },
         );
       }
-      const found = users.filter(
-        (u) => digits(u.teacher?.phone ?? u.student?.phone ?? "") === key,
-      );
+      const found = users.filter((u) => digits(u.teacher?.phone ?? "") === key);
       if (found.length !== 1) {
         return notFound(
           found.length === 0
@@ -146,9 +142,9 @@ export async function POST(req: NextRequest) {
     // Пароли администраторов этой точкой не меняются: админ сбрасывает свой
     // пароль скриптом (scripts/create_user.py --reset), чтобы не запереть
     // единственный административный вход ошибочным значением.
-    if (target.role !== "TEACHER" && target.role !== "STUDENT") {
+    if (target.role !== "TEACHER") {
       return NextResponse.json(
-        { errors: [{ message: "Смена пароля доступна для преподавателей и студентов" }] },
+        { errors: [{ message: "Смена пароля доступна только для преподавателей" }] },
         { status: 403 },
       );
     }

@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { CheckCircle2, FileSpreadsheet, Loader2, Sparkles, TriangleAlert, Upload } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -56,7 +56,7 @@ export function ImportSchedule() {
         ]),
       ),
     );
-    toast.success(`Разобрано записей: ${json.data.total}`);
+    toast({ message: `Разобрано записей: ${json.data.total}`, state: "success" });
   };
 
   const apply = async () => {
@@ -86,9 +86,10 @@ export function ImportSchedule() {
       return;
     }
     setResult(json.data as ApplyResult);
-    toast.success(
-      `Импортировано занятий: ${json.data.created_classes} (дубликатов пропущено: ${json.data.duplicates})`,
-    );
+    toast({
+      message: `Импортировано занятий: ${json.data.created_classes} (дубликатов пропущено: ${json.data.duplicates})`,
+      state: "success",
+    });
     setPreview(null);
     setDecisions({});
     if (fileRef.current) fileRef.current.value = "";

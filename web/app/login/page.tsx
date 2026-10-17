@@ -21,16 +21,8 @@ export default async function LoginPage() {
         />
         <div className="flex flex-1 flex-col items-center justify-center gap-2">
           <div className="relative w-full max-w-[22rem]">
-            <LoginForm />
+            <LoginForm ssoEnabled={ssoConfigured()} />
           </div>
-          {ssoConfigured() && (
-            <a
-              href="/api/auth/sso"
-              className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
-            >
-              Войти через корпоративный аккаунт (Zitadel)
-            </a>
-          )}
         </div>
 
         <div className="relative flex flex-col items-center gap-1 text-center text-[11px] text-muted-foreground/70">

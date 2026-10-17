@@ -7,7 +7,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 // Своя реализация на node:crypto вместо jsonwebtoken: проверка подписи —
 // три строки, лишняя зависимость в проекте не нужна.
 
-export type Role = "ADMIN" | "TEACHER" | "STUDENT";
+export type Role = "ADMIN" | "TEACHER";
 
 export const ACCESS_TOKEN_TTL_SEC = 15 * 60;
 
@@ -82,7 +82,7 @@ export function verifyAccessToken(token: string): AccessTokenClaims | null {
 
   const hasura = claims[HASURA_CLAIMS] as { "x-hasura-default-role"?: unknown } | undefined;
   const role = hasura?.["x-hasura-default-role"];
-  if (typeof claims.sub !== "string" || (role !== "ADMIN" && role !== "TEACHER" && role !== "STUDENT")) {
+  if (typeof claims.sub !== "string" || (role !== "ADMIN" && role !== "TEACHER")) {
     return null;
   }
 

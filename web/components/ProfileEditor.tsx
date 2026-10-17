@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 import { Copy } from "lucide-react";
 
 import { ENTITIES, EntityKey, FieldConfig, Option, relName, Row } from "@/lib/entities";
@@ -118,9 +118,7 @@ export function ProfileEditor() {
       const res = await api<{ row: Row | null }>(entityType, { action: "get", id });
       setLoading(false);
       if (res.errors || !res.data?.row) {
-        toast.error("Не удалось загрузить профиль", {
-          description: res.errors?.map((e) => e.message).join("; "),
-        });
+        toast({ message: "Не удалось загрузить профиль", state: "error", description: res.errors?.map((e) => e.message).join("; ") });
         setRow(null);
         return;
       }
@@ -148,19 +146,17 @@ export function ProfileEditor() {
     setSaving(true);
     const missing = cfg.fields.find((f) => f.required && !String(form[f.name] ?? "").trim());
     if (missing) {
-      toast.error(`Заполните поле «${missing.label}»`);
+      toast({ message: `Заполните поле «${missing.label}»`, state: "error" });
       setSaving(false);
       return;
     }
     const res = await api(entityType, { action: "update", id: row.id, data: form });
     setSaving(false);
     if (res.errors) {
-      toast.error("Ошибка сохранения", {
-        description: res.errors.map((e) => e.message).join("; "),
-      });
+      toast({ message: "Ошибка сохранения", state: "error", description: res.errors.map((e) => e.message).join("; ") });
       return;
     }
-    toast.success("Профиль сохранён");
+    toast({ message: "Профиль сохранён", state: "success" });
     void openProfile(String(row.id));
   };
 
@@ -315,8 +311,10 @@ export function ProfileEditor() {
 
       <PasswordCard
         selected={
-          row && (entityType === "teacher" || entityType === "student")
-            ? { id: row.id, name: String(row[cfg.labelField] ?? `#${row.id}`), role: entityType.toUpperCase() }
+          // Пароли есть только у учётных записей преподавателей: у студента
+          // учётной записи нет (решение владельца 2026-10-15).
+          row && entityType === "teacher"
+            ? { id: row.id, name: String(row[cfg.labelField] ?? `#${row.id}`), role: "TEACHER" }
             : null
         }
       />
@@ -355,20 +353,16 @@ function PasswordCard({ selected }: { selected: { id: number; name: string; role
     const data = res.data;
     if (res.errors || !data) {
       setFound(null);
-      toast.error("Не нашли учётную запись", {
-        description: res.errors?.map((e) => e.message).join("; "),
-      });
+      toast({ message: "Не нашли учётную запись", state: "error", description: res.errors?.map((e) => e.message).join("; ") });
       return;
     }
     setFound(data);
-    toast.success(`Найдена учётная запись: ${data.name}`, {
-      description: `${data.role} · ${data.email}`,
-    });
+    toast({ message: `Найдена учётная запись: ${data.name}`, state: "success", description: `${data.role} · ${data.email}` });
   };
 
   const apply = async (user: IdentifiedUser) => {
     if (mode === "set" && !password) {
-      toast.error("Введите новый пароль");
+      toast({ message: "Введите новый пароль", state: "error" });
       return;
     }
     setBusy(true);
@@ -376,9 +370,7 @@ function PasswordCard({ selected }: { selected: { id: number; name: string; role
     setBusy(false);
     const data = res.data;
     if (res.errors || !data?.user) {
-      toast.error("Пароль не изменён", {
-        description: res.errors?.map((e) => e.message).join("; "),
-      });
+      toast({ message: "Пароль не изменён", state: "error", description: res.errors?.map((e) => e.message).join("; ") });
       return;
     }
     setResult({ user: data.user, password: data.password });
@@ -519,7 +511,7 @@ function PasswordCard({ selected }: { selected: { id: number; name: string; role
                     type="button"
                     onClick={() => {
                       void navigator.clipboard.writeText(`${result.user.email}\n${result.password}`);
-                      toast.success("Логин и пароль скопированы");
+                      toast({ message: "Логин и пароль скопированы", state: "success" });
                     }}
                   >
                     <Copy className="size-4" />

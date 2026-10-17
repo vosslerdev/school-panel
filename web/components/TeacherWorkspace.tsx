@@ -16,7 +16,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -48,6 +48,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PersonChip, PersonMonogram, plural } from "@/components/people-primitives";
+import { PrintButton } from "@/components/PrintButton";
+import { ReportButtons } from "@/components/ReportButtons";
+import { TeacherPicker } from "@/components/TeacherPicker";
 import { Option } from "@/lib/entities";
 
 interface GqlError {
@@ -103,6 +106,16 @@ interface AbsenceSummaryRow {
   group_id: number;
   group: string;
   absences: number;
+}
+
+/** Дата формирования отчёта для шапки на бумаге: «15 октября 2026». */
+function todayRu(): string {
+  const now = new Date();
+  const months = [
+    "января", "февраля", "марта", "апреля", "мая", "июня",
+    "июля", "августа", "сентября", "октября", "ноября", "декабря",
+  ];
+  return `${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
 }
 
 function fmtDate(d: string): string {
@@ -216,7 +229,7 @@ export function ScheduleTab({ teacherId }: { teacherId: number }) {
     setItems(null);
     const res = await tapi<{ items: ClassItem[] }>({ action: "schedule", teacher_id: teacherId });
     setItems(res.errors ? [] : res.data!.items);
-    if (res.errors) toast.error(res.errors.map((e) => e.message).join("; "));
+    if (res.errors) toast({ message: res.errors.map((e) => e.message).join("; "), state: "error" });
   }, [teacherId]);
 
   useEffect(() => {
@@ -232,9 +245,7 @@ export function ScheduleTab({ teacherId }: { teacherId: number }) {
     });
     setBusy(false);
     if (res.errors || !res.data) {
-      toast.error("Не удалось открыть занятие", {
-        description: res.errors?.map((e) => e.message).join("; "),
-      });
+      toast({ message: "Не удалось открыть занятие", state: "error", description: res.errors?.map((e) => e.message).join("; ") });
       return;
     }
     setRoster(res.data);
@@ -257,12 +268,10 @@ export function ScheduleTab({ teacherId }: { teacherId: number }) {
     if (res.errors) {
       setMarks((p) => ({ ...p, [studentId]: prev }));
       setLateFor((p) => ({ ...p, [studentId]: null }));
-      toast.error("Не удалось отметить", {
-        description: res.errors.map((e) => e.message).join("; "),
-      });
+      toast({ message: "Не удалось отметить", state: "error", description: res.errors.map((e) => e.message).join("; ") });
       return;
     }
-    toast.success(mark === "absent" ? "Отмечен: не пришёл" : "Отмечен: присутствует");
+    toast({ message: mark === "absent" ? "Отмечен: не пришёл" : "Отмечен: присутствует", state: "success" });
   };
 
   // Опоздание: был, но с задержкой N минут.
@@ -283,12 +292,10 @@ export function ScheduleTab({ teacherId }: { teacherId: number }) {
     if (res.errors) {
       setMarks((p) => ({ ...p, [studentId]: prev }));
       setLateFor((p) => ({ ...p, [studentId]: null }));
-      toast.error("Не удалось отметить", {
-        description: res.errors.map((e) => e.message).join("; "),
-      });
+      toast({ message: "Не удалось отметить", state: "error", description: res.errors.map((e) => e.message).join("; ") });
       return;
     }
-    toast.success(`Отмечен: опоздал на ${minutes} мин`);
+    toast({ message: `Отмечен: опоздал на ${minutes} мин`, state: "success" });
   };
 
   const filtered = (items ?? []).filter(
@@ -401,7 +408,24 @@ export function ScheduleTab({ teacherId }: { teacherId: number }) {
                   {roster.class.time_end.slice(0, 5)} · аудитория {roster.class.room}
                 </DialogDescription>
               </DialogHeader>
-              <div className="grid gap-2">
+
+              {/* На бумаге: шапка журнала и место для подписи — на экране их нет */}
+              <div className="print-only grid gap-1 text-sm">
+                <div className="font-medium">Журнал посещаемости</div>
+                <div>
+                  Дисциплина: {roster.class.discipline.name} · группа {roster.class.discipline.group.name}
+                </div>
+                <div>
+                  Дата: {fmtDate(roster.class.date)} · время {roster.class.time_start.slice(0, 5)}–
+                  {roster.class.time_end.slice(0, 5)} · аудитория {roster.class.room}
+                </div>
+              </div>
+
+              <div className="no-print flex justify-end">
+                <PrintButton label="Печать журнала" />
+              </div>
+
+              <div className="print-area grid gap-2">
                 {roster.students.length === 0 && (
                   <Empty className="border-0">
                     <EmptyHeader>
@@ -432,6 +456,7 @@ export function ScheduleTab({ teacherId }: { teacherId: number }) {
                         size="sm"
                         variant={marks[s.id] === true ? "default" : "outline"}
                         disabled={busy}
+                        data-sound="tick"
                         onClick={() => void markPresence(s.id, "present")}
                       >
                         Пришёл
@@ -441,6 +466,7 @@ export function ScheduleTab({ teacherId }: { teacherId: number }) {
                         size="sm"
                         variant={marks[s.id] === true && lateFor[s.id] != null ? "default" : "outline"}
                         disabled={busy}
+                        data-sound="warning"
                         onClick={() => setLateOpen(s.id)}
                       >
                         Опоздал
@@ -450,6 +476,7 @@ export function ScheduleTab({ teacherId }: { teacherId: number }) {
                         size="sm"
                         variant={marks[s.id] === false ? "destructive" : "outline"}
                         disabled={busy}
+                        data-sound="error"
                         onClick={() => void markPresence(s.id, "absent")}
                       >
                         Не пришёл
@@ -458,6 +485,10 @@ export function ScheduleTab({ teacherId }: { teacherId: number }) {
                   </div>
                 ))}
               </div>
+
+              <p className="print-only mt-4 text-sm">
+                Преподаватель ______________________ / ______________________ / дата ______________
+              </p>
             </>
           )}
         </DialogContent>
@@ -505,7 +536,36 @@ const LATE_OPTIONS = [5, 10, 15, 20, 30, 45];
 
 // ---------- Пропуски (P1 п.4): пришёл / опоздал на N мин / не пришёл ----------
 
-export function AbsencesTab({ teacherId }: { teacherId: number }) {
+export function AbsencesTab({ teacherId, canPick = false }: { teacherId: number; canPick?: boolean }) {
+  const [picked, setPicked] = useState(0);
+  const active = canPick ? picked : teacherId;
+
+  if (canPick && !active) {
+    return (
+      <div className="grid gap-4">
+        <header>
+          <h2 className="text-xl font-semibold tracking-tight">Пропуски</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Отметки посещаемости по парам и сводка по предметам и группам.
+          </p>
+        </header>
+        <TeacherPicker value={0} onChange={setPicked} />
+        <p className="text-sm text-muted-foreground">
+          Выберите преподавателя, чтобы открыть его занятия и отметить посещаемость.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-4">
+      {canPick && <TeacherPicker value={active} onChange={setPicked} />}
+      <AbsencesTabBody key={active} teacherId={active} />
+    </div>
+  );
+}
+
+function AbsencesTabBody({ teacherId }: { teacherId: number }) {
   const [items, setItems] = useState<ClassItem[] | null>(null);
   const [classId, setClassId] = useState("");
   const [roster, setRoster] = useState<RosterData | null>(null);
@@ -518,7 +578,7 @@ export function AbsencesTab({ teacherId }: { teacherId: number }) {
 
   const loadSummary = useCallback(() => {
     void tapi<{ items: AbsenceSummaryRow[] }>({ action: "absences_summary" }).then((r) => {
-      if (r.errors) toast.error(r.errors.map((e) => e.message).join("; "));
+      if (r.errors) toast({ message: r.errors.map((e) => e.message).join("; "), state: "error" });
       else if (r.data) setSummary(r.data.items);
     });
   }, []);
@@ -533,6 +593,7 @@ export function AbsencesTab({ teacherId }: { teacherId: number }) {
   const summarySorted = (summary ?? [])
     .filter((r) => summaryGroup === "all" || String(r.group_id) === summaryGroup)
     .sort((a, b) => b.absences - a.absences || a.discipline.localeCompare(b.discipline));
+  const summaryTotal = summarySorted.reduce((sum, r) => sum + r.absences, 0);
 
   useEffect(() => {
     setItems(null);
@@ -543,7 +604,7 @@ export function AbsencesTab({ teacherId }: { teacherId: number }) {
     }).then((r) => {
       const list = r.errors ? [] : r.data!.items;
       setItems(list);
-      if (r.errors) toast.error(r.errors.map((e) => e.message).join("; "));
+      if (r.errors) toast({ message: r.errors.map((e) => e.message).join("; "), state: "error" });
     });
   }, [teacherId]);
 
@@ -561,9 +622,7 @@ export function AbsencesTab({ teacherId }: { teacherId: number }) {
     });
     setBusy(false);
     if (res.errors || !res.data) {
-      toast.error("Не удалось открыть занятие", {
-        description: res.errors?.map((e) => e.message).join("; "),
-      });
+      toast({ message: "Не удалось открыть занятие", state: "error", description: res.errors?.map((e) => e.message).join("; ") });
       return;
     }
     setRoster(res.data);
@@ -585,12 +644,10 @@ export function AbsencesTab({ teacherId }: { teacherId: number }) {
     });
     if (res.errors) {
       setMarks((p) => ({ ...p, [studentId]: prev }));
-      toast.error("Не удалось отметить", {
-        description: res.errors.map((e) => e.message).join("; "),
-      });
+      toast({ message: "Не удалось отметить", state: "error", description: res.errors.map((e) => e.message).join("; ") });
       return;
     }
-    toast.success(mark === "absent" ? "Отмечен: не пришёл" : "Отмечен: присутствует");
+    toast({ message: mark === "absent" ? "Отмечен: не пришёл" : "Отмечен: присутствует", state: "success" });
     loadSummary();
   };
 
@@ -611,12 +668,10 @@ export function AbsencesTab({ teacherId }: { teacherId: number }) {
     if (res.errors) {
       setMarks((p) => ({ ...p, [studentId]: prev }));
       setLateFor((p) => ({ ...p, [studentId]: null }));
-      toast.error("Не удалось отметить", {
-        description: res.errors.map((e) => e.message).join("; "),
-      });
+      toast({ message: "Не удалось отметить", state: "error", description: res.errors.map((e) => e.message).join("; ") });
       return;
     }
-    toast.success(`Отмечен: опоздал на ${minutes} мин`);
+    toast({ message: `Отмечен: опоздал на ${minutes} мин`, state: "success" });
     loadSummary();
   };
 
@@ -685,6 +740,7 @@ export function AbsencesTab({ teacherId }: { teacherId: number }) {
                     size="sm"
                     variant={marks[s.id] === true ? "default" : "outline"}
                     disabled={busy}
+                    data-sound="tick"
                     onClick={() => void markOnRoster(s.id, "present")}
                   >
                     Пришёл
@@ -694,6 +750,7 @@ export function AbsencesTab({ teacherId }: { teacherId: number }) {
                     size="sm"
                     variant={marks[s.id] === true && Number(lateFor[s.id]) > 0 ? "default" : "outline"}
                     disabled={busy}
+                    data-sound="warning"
                     onClick={() => setLateOpen(s.id)}
                   >
                     Опоздал
@@ -703,6 +760,7 @@ export function AbsencesTab({ teacherId }: { teacherId: number }) {
                     size="sm"
                     variant={marks[s.id] === false ? "destructive" : "outline"}
                     disabled={busy}
+                    data-sound="error"
                     onClick={() => void markOnRoster(s.id, "absent")}
                   >
                     Не пришёл
@@ -727,7 +785,14 @@ export function AbsencesTab({ teacherId }: { teacherId: number }) {
             <CardTitle className="text-base">Сводка</CardTitle>
             <CardDescription>предмет · группа · всего пропусков</CardDescription>
           </div>
-          <div className="grid gap-1.5 w-56">
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <ReportButtons
+              kind="summary"
+              groupId={summaryGroup === "all" ? null : Number(summaryGroup)}
+            />
+            <PrintButton label="Печать" />
+          </div>
+          <div className="grid w-56 gap-1.5">
             <Label className="sr-only">Группа</Label>
             <Select value={summaryGroup} onValueChange={setSummaryGroup}>
               <SelectTrigger className="w-full">
@@ -744,7 +809,17 @@ export function AbsencesTab({ teacherId }: { teacherId: number }) {
             </Select>
           </div>
         </CardHeader>
-        <Table>
+
+        {/* На бумаге шапка свода: название, период отчёта и итог — на экране их нет */}
+        <div className="print-only border-b px-4 py-3 text-sm">
+          <div className="font-medium">Пропуски по предметам и группам</div>
+          <div>
+            {summaryGroup === "all" ? "Все группы" : summaryGroups.find(([id]) => String(id) === summaryGroup)?.[1]} ·
+            сформировано {todayRu()} · всего пропусков {summaryTotal}
+          </div>
+        </div>
+
+        <Table className="print-area">
           <TableHeader>
             <TableRow>
               <TableHead>Предмет</TableHead>
@@ -788,6 +863,12 @@ export function AbsencesTab({ teacherId }: { teacherId: number }) {
             )}
           </TableBody>
         </Table>
+
+        {summarySorted.length > 0 && (
+          <p className="border-t px-4 py-2 text-sm font-medium">
+            Итого пропусков: {summaryTotal}
+          </p>
+        )}
       </Card>
 
       <Dialog open={lateOpen !== null} onOpenChange={(open) => !open && setLateOpen(null)}>
@@ -829,6 +910,20 @@ interface StudentRow {
   absences: number;
 }
 
+interface AbsenceEntry {
+  class_id: number;
+  date: string;
+  time_start: string;
+  room: string;
+  discipline_name: string;
+  teacher_name: string | null;
+}
+
+interface AbsencesDetail {
+  student: { id: number; name: string; group: { name: string } };
+  absences: AbsenceEntry[];
+}
+
 function StudentStat({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
     <div className="rounded-2xl border border-border/70 bg-card px-4 py-3">
@@ -839,13 +934,14 @@ function StudentStat({ label, value, hint }: { label: string; value: string; hin
   );
 }
 
-function StudentCard({ student, max, index }: { student: StudentRow; max: number; index: number }) {
+function StudentCard({ student, max, index, onOpen }: { student: StudentRow; max: number; index: number; onOpen: () => void }) {
   const share = max > 0 ? Math.round((student.absences / max) * 100) : 0;
   const hot = student.absences > 0;
   return (
     <Card
       style={{ animationDelay: `${Math.min(index, 11) * 40}ms` }}
-      className="group animate-in fade-in slide-in-from-bottom-2 fill-mode-both motion-reduce:animate-none relative overflow-hidden rounded-2xl border-border/70 transition-all duration-300 ease-out hover:-translate-y-1 hover:border-foreground/15 hover:shadow-[0_18px_40px_-24px_rgb(15_23_42/0.45)] motion-reduce:hover:translate-y-0"
+      className="group animate-in fade-in slide-in-from-bottom-2 fill-mode-both motion-reduce:animate-none relative cursor-pointer overflow-hidden rounded-2xl border-border/70 transition-all duration-300 ease-out hover:-translate-y-1 hover:border-foreground/15 hover:shadow-[0_18px_40px_-24px_rgb(15_23_42/0.45)] motion-reduce:hover:translate-y-0"
+      onClick={onOpen}
     >
       <div className="absolute inset-x-0 top-0 h-0.5 scale-x-0 bg-gradient-to-r from-sky-500 via-violet-500 to-emerald-500 transition-transform duration-300 group-hover:scale-x-100 motion-reduce:transition-none" />
 
@@ -888,12 +984,13 @@ function StudentCard({ student, max, index }: { student: StudentRow; max: number
   );
 }
 
-function StudentLine({ student, max, index }: { student: StudentRow; max: number; index: number }) {
+function StudentLine({ student, max, index, onOpen }: { student: StudentRow; max: number; index: number; onOpen: () => void }) {
   const share = max > 0 ? Math.round((student.absences / max) * 100) : 0;
   return (
     <div
       style={{ animationDelay: `${Math.min(index, 11) * 28}ms` }}
-      className="animate-in fade-in slide-in-from-bottom-1 fill-mode-both motion-reduce:animate-none flex items-center gap-3 rounded-2xl border border-border/70 bg-card px-4 py-3 transition-colors duration-200 hover:border-foreground/15 hover:bg-accent/30"
+      className="animate-in fade-in slide-in-from-bottom-1 fill-mode-both motion-reduce:animate-none flex cursor-pointer items-center gap-3 rounded-2xl border border-border/70 bg-card px-4 py-3 transition-colors duration-200 hover:border-foreground/15 hover:bg-accent/30"
+      onClick={onOpen}
     >
       <PersonMonogram id={student.id} name={student.name} className="size-9 text-xs" />
       <div className="min-w-[10rem] flex-1">
@@ -921,13 +1018,30 @@ export function StudentsTab() {
   const [absenceFilter, setAbsenceFilter] = useState<"all" | "with" | "none">("all");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [limit, setLimit] = useState(24);
+  const [detail, setDetail] = useState<AbsencesDetail | null>(null);
+  const [detailBusy, setDetailBusy] = useState(false);
 
   useEffect(() => {
     void tapi<GroupsOverview>({ action: "groups_overview" }).then((r) => {
-      if (r.errors) toast.error(r.errors.map((e) => e.message).join("; "));
+      if (r.errors) toast({ message: r.errors.map((e) => e.message).join("; "), state: "error" });
       else if (r.data) setOverview(r.data);
     });
   }, []);
+
+  // Детализация по студенту: все пропуски по всем предметам (P2.2) —
+  // предмет, дата и время занятия, аудитория, преподаватель.
+  const openStudent = async (s: StudentRow) => {
+    setDetailBusy(true);
+    setDetail({ student: { id: s.id, name: s.name, group: { name: s.group } }, absences: [] });
+    const res = await tapi<AbsencesDetail>({ action: "student_absences", student_id: s.id });
+    setDetailBusy(false);
+    if (res.errors || !res.data) {
+      setDetail(null);
+      toast({ message: "Не удалось загрузить пропуски", state: "error", description: res.errors?.map((e) => e.message).join("; ") });
+      return;
+    }
+    setDetail(res.data);
+  };
 
   const all: StudentRow[] = (overview?.groups ?? []).flatMap((g) =>
     g.students.map((s) => ({
@@ -968,7 +1082,11 @@ export function StudentsTab() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <ReportButtons kind="students" onlyWithAbsences={absenceFilter === "with"} />
+            <PrintButton label="Печать ведомости" />
+          </div>
           <div className="relative w-full sm:w-72">
             <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
             <Input
@@ -1054,6 +1172,38 @@ export function StudentsTab() {
         ))}
       </div>
 
+      {/* На бумаге ведомость всегда таблицей — карточки на экране для этого не годятся */}
+      <div className="print-only grid gap-1 border-b pb-2 text-sm">
+        <div className="font-medium">
+          {absenceFilter === "with" ? "Ведомость пропусков — только студенты с пропусками" : "Ведомость пропусков по всем группам"}
+        </div>
+        <div>
+          Студентов: {all.length} · с пропусками: {withAbsences} · всего пропусков: {totalAbsences} ·
+          сформировано {todayRu()}
+        </div>
+      </div>
+
+      <div className="print-area hidden">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Студент</TableHead>
+              <TableHead>Группа</TableHead>
+              <TableHead className="text-right">Пропусков</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {students.map((s) => (
+              <TableRow key={s.id}>
+                <TableCell>{s.name}</TableCell>
+                <TableCell>{s.group}</TableCell>
+                <TableCell className="text-right">{s.absences}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
       {overview === null ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
@@ -1088,13 +1238,13 @@ export function StudentsTab() {
       ) : view === "grid" ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {visible.map((s, i) => (
-            <StudentCard key={s.id} student={s} max={maxAbsences} index={i} />
+            <StudentCard key={s.id} student={s} max={maxAbsences} index={i} onOpen={() => void openStudent(s)} />
           ))}
         </div>
       ) : (
         <div className="grid gap-2">
           {visible.map((s, i) => (
-            <StudentLine key={s.id} student={s} max={maxAbsences} index={i} />
+            <StudentLine key={s.id} student={s} max={maxAbsences} index={i} onOpen={() => void openStudent(s)} />
           ))}
         </div>
       )}
@@ -1109,8 +1259,64 @@ export function StudentsTab() {
 
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Sparkles className="size-3.5" />
-        Считаются отметки «не пришёл» по всем занятиям групп — это и есть суммарные пропуски.
+        Считаются отметки «не пришёл» по всем занятиям групп — это и есть суммарные пропуски. Клик по студенту — все его пропуски.
       </p>
+
+      <Dialog open={detail !== null} onOpenChange={(o) => !o && setDetail(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{detail?.student.name}</DialogTitle>
+            <DialogDescription>
+              {detail && (
+                <>
+                  Группа {detail.student.group.name} · пропусков по всем предметам: {detail.absences.length}
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          {detail && !detailBusy && (
+            <div className="no-print flex flex-wrap justify-end gap-1.5">
+              <ReportButtons kind="student" studentId={detail.student.id} />
+              <PrintButton label="Печать" />
+            </div>
+          )}
+          {detailBusy ? (
+            <div className="grid gap-2">
+              <Skeleton className="h-12 w-full rounded-lg" />
+              <Skeleton className="h-12 w-full rounded-lg" />
+            </div>
+          ) : detail && detail.absences.length === 0 ? (
+            <Empty className="rounded-2xl border border-dashed">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <ClipboardCheck />
+                </EmptyMedia>
+                <EmptyTitle>Пропусков нет</EmptyTitle>
+                <EmptyDescription>Студент был на всех отмеченных занятиях</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            detail && (
+              <div className="print-area grid max-h-96 gap-2 overflow-y-auto pr-1">
+                {detail.absences.map((a) => (
+                  <div key={a.class_id} className="rounded-xl border border-border/70 p-3">
+                    <div className="text-sm font-medium tracking-tight">{a.discipline_name}</div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <span>
+                        {fmtDate(a.date)} · {a.time_start.slice(0, 5)}
+                      </span>
+                      <span>ауд. {a.room || "—"}</span>
+                    </div>
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      Преподаватель: {a.teacher_name ?? "—"}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -1129,7 +1335,6 @@ export function CuratorTab({ teacherId: ownId, canPick = false }: { teacherId: n
   const [groups, setGroups] = useState<CuratorGroup[] | null>(null);
   const [groupId, setGroupId] = useState("");
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<{ id: number; name: string; phone: string } | null>(null);
 
@@ -1145,7 +1350,7 @@ export function CuratorTab({ teacherId: ownId, canPick = false }: { teacherId: n
   const load = useCallback(() => {
     if (!teacherId) return;
     void tapi<{ items: CuratorGroup[] }>({ action: "curator_groups", teacher_id: Number(teacherId) }).then((r) => {
-      if (r.errors) toast.error(r.errors.map((e) => e.message).join("; "));
+      if (r.errors) toast({ message: r.errors.map((e) => e.message).join("; "), state: "error" });
       else if (r.data) setGroups(r.data.items);
     });
   }, [teacherId]);
@@ -1161,25 +1366,19 @@ export function CuratorTab({ teacherId: ownId, canPick = false }: { teacherId: n
   const addStudent = async () => {
     if (!group) return;
     setBusy(true);
-    const res = await tapi<{ password: string }>({
+    const res = await tapi({
       action: "curator_add_student",
       teacher_id: Number(teacherId),
       group_id: group.id,
       name,
-      email,
     });
     setBusy(false);
     if (res.errors || !res.data) {
-      toast.error("Не удалось добавить студента", {
-        description: res.errors?.map((e) => e.message).join("; "),
-      });
+      toast({ message: "Не удалось добавить студента", state: "error", description: res.errors?.map((e) => e.message).join("; ") });
       return;
     }
-    toast.success(`Студент добавлен. Логин: ${email.trim()} · пароль: ${res.data.password} — покажите студенту, пароль больше не показывается`, {
-      duration: 15000,
-    });
+    toast({ message: "Студент добавлен", state: "success" });
     setName("");
-    setEmail("");
     load();
   };
 
@@ -1195,22 +1394,22 @@ export function CuratorTab({ teacherId: ownId, canPick = false }: { teacherId: n
     });
     setBusy(false);
     if (res.errors) {
-      toast.error("Не удалось сохранить", { description: res.errors.map((e) => e.message).join("; ") });
+      toast({ message: "Не удалось сохранить", state: "error", description: res.errors.map((e) => e.message).join("; ") });
       return;
     }
     setEditing(null);
-    toast.success("Изменения сохранены");
+    toast({ message: "Изменения сохранены", state: "success" });
     load();
   };
 
   const removeStudent = async (s: { id: number; name: string }) => {
-    if (!window.confirm(`Удалить студента «${s.name}»? Учётная запись будет удалена вместе с профилем.`)) return;
+    if (!window.confirm(`Удалить студента «${s.name}»?`)) return;
     const res = await tapi({ action: "curator_remove_student", teacher_id: Number(teacherId), student_id: s.id });
     if (res.errors) {
-      toast.error("Не удалось удалить", { description: res.errors.map((e) => e.message).join("; ") });
+      toast({ message: "Не удалось удалить", state: "error", description: res.errors.map((e) => e.message).join("; ") });
       return;
     }
-    toast.success("Студент удалён");
+    toast({ message: "Студент удалён", state: "success" });
     load();
   };
 
@@ -1363,23 +1562,15 @@ export function CuratorTab({ teacherId: ownId, canPick = false }: { teacherId: n
             <CardHeader className="pb-3">
               <div>
                 <CardTitle className="text-base tracking-tight">Добавить студента</CardTitle>
-                <CardDescription>
-                  Учётная запись STUDENT с полным адресом почты; пароль генерируется и показывается один раз
-                </CardDescription>
+                <CardDescription>Студент — учебная запись профиля, без учётной записи и почты</CardDescription>
               </div>
             </CardHeader>
             <CardContent className="grid gap-2">
-              <div className="grid gap-2 sm:grid-cols-2">
-                <div className="grid gap-1.5">
-                  <Label>ФИО</Label>
-                  <Input placeholder="Иванов Иван" value={name} onChange={(e) => setName(e.target.value)} />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label>Почта</Label>
-                  <Input placeholder="i.ivanov@vsu.by" value={email} onChange={(e) => setEmail(e.target.value)} />
-                </div>
+              <div className="grid gap-1.5">
+                <Label>ФИО</Label>
+                <Input placeholder="Иванов Иван" value={name} onChange={(e) => setName(e.target.value)} />
               </div>
-              <Button type="button" className="w-fit" disabled={busy || !name.trim() || !email.trim()} onClick={() => void addStudent()}>
+              <Button type="button" className="w-fit" disabled={busy || !name.trim()} onClick={() => void addStudent()}>
                 {busy && <Spinner />} Добавить
               </Button>
             </CardContent>

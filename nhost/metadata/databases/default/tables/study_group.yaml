@@ -31,14 +31,6 @@ select_permissions:
       columns: "*"
       filter: {}
       allow_aggregations: true
-  - role: STUDENT
-    permission:
-      columns: "*"
-      filter:
-        students:
-          id:
-            _eq: X-Hasura-User-Id
-      allow_aggregations: true
   - role: TEACHER
     permission:
       columns: "*"

@@ -1,19 +1,36 @@
-import { NavigationContainer } from "@react-navigation/native";
+import { NavigationContainer, DefaultTheme } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
-import { bindDevice } from "./src/api";
 import { loadIdentity } from "./src/keys";
 import { BindScreen } from "./src/screens/BindScreen";
+import { ProfileScreen } from "./src/screens/ProfileScreen";
 import { ScheduleScreen } from "./src/screens/ScheduleScreen";
 import { SubjectsScreen } from "./src/screens/SubjectsScreen";
 import { StudentsScreen } from "./src/screens/StudentsScreen";
-import { colors, S } from "./src/theme";
+import { useTheme } from "./src/theme";
 
 const Tabs = createBottomTabNavigator();
 
+// Выход из приложения = отвязка устройства: экран «Профиль» вызывает её
+// через контекст, провайдер живёт в Root рядом с состоянием привязки.
+const UnbindContext = createContext<() => void>(() => {});
+
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <Root />
+    </SafeAreaProvider>
+  );
+}
+
+function Root() {
+  const { colors, S, scheme } = useTheme();
+  const insets = useSafeAreaInsets();
   const [state, setState] = useState<"loading" | "bind" | "app">("loading");
   const [teacherName, setTeacherName] = useState("");
 
@@ -28,8 +45,8 @@ export default function App() {
 
   if (state === "loading") {
     return (
-      <View style={S.center}>
-        <ActivityIndicator size="large" />
+      <View style={[S.center, { paddingTop: insets.top }]}>
+        <ActivityIndicator size="large" color={colors.accent} />
       </View>
     );
   }
@@ -47,55 +64,107 @@ export default function App() {
     );
   }
 
+  const navTheme = {
+    ...DefaultTheme,
+    dark: scheme === "dark",
+    colors: {
+      ...DefaultTheme.colors,
+      primary: colors.accent,
+      background: colors.ground,
+      card: colors.ground,
+      text: colors.ink,
+      border: "transparent",
+      notification: colors.negative,
+    },
+  };
+
   return (
-    <NavigationContainer>
-      <View style={styles.topBar}>
-        <Text style={styles.topTitle}>Кабинет преподавателя</Text>
-        <Pressable
-          onPress={unbind}
-          hitSlop={8}
+    <UnbindContext.Provider value={unbind}>
+      <NavigationContainer theme={navTheme}>
+        <ExpoStatusBar style={scheme === "dark" ? "light" : "dark"} />
+        {/* Top bar: заголовок кабинета и имя; выход переехал во вкладку «Профиль». */}
+        <View style={[S.appBar, { paddingTop: insets.top }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={[S.cardTitle, { fontSize: 17 }]}>Учёт посещаемости</Text>
+            {teacherName !== "" && <Text style={S.secondary}>{teacherName}</Text>}
+          </View>
+        </View>
+        <Tabs.Navigator
+          screenOptions={{
+            headerShown: false,
+            tabBarActiveTintColor: colors.accent,
+            tabBarInactiveTintColor: colors.ink3,
+            tabBarStyle: { ...S.navBar, height: 64 + insets.bottom, paddingBottom: insets.bottom },
+            tabBarLabelStyle: { fontSize: 11, fontWeight: "500" },
+          }}
         >
-          <Text style={styles.unbind}>Отвязать</Text>
-        </Pressable>
-      </View>
-      <Tabs.Navigator
-        screenOptions={{
-          headerShown: false,
-          tabBarActiveTintColor: colors.primary,
-          tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
-        }}
-      >
-        <Tabs.Screen name="schedule" options={{ title: "Расписание" }} component={ScheduleScreen} />
-        <Tabs.Screen name="subjects" options={{ title: "Предметы" }} component={SubjectsScreen} />
-        <Tabs.Screen name="students" options={{ title: "Студенты" }} component={StudentsScreen} />
-      </Tabs.Navigator>
-      {teacherName !== "" && <Text style={styles.who}>{teacherName}</Text>}
-    </NavigationContainer>
+          <Tabs.Screen
+            name="today"
+            options={{
+              title: "Сегодня",
+              tabBarIcon: ({ focused }) => (
+                <MaterialCommunityIcons
+                  name="calendar-check"
+                  size={24}
+                  color={focused ? colors.accent : colors.ink3}
+                />
+              ),
+            }}
+            component={ScheduleScreen}
+          />
+          <Tabs.Screen
+            name="subjects"
+            options={{
+              title: "Предметы",
+              tabBarIcon: ({ focused }) => (
+                <MaterialCommunityIcons
+                  name="notebook"
+                  size={24}
+                  color={focused ? colors.accent : colors.ink3}
+                />
+              ),
+            }}
+            component={SubjectsScreen}
+          />
+          <Tabs.Screen
+            name="students"
+            options={{
+              title: "Студенты",
+              tabBarIcon: ({ focused }) => (
+                <MaterialCommunityIcons
+                  name="clipboard-list"
+                  size={24}
+                  color={focused ? colors.accent : colors.ink3}
+                />
+              ),
+            }}
+            component={StudentsScreen}
+          />
+          <Tabs.Screen
+            name="profile"
+            options={{
+              title: "Профиль",
+              tabBarIcon: ({ focused }) => (
+                <MaterialCommunityIcons
+                  name="account"
+                  size={24}
+                  color={focused ? colors.accent : colors.ink3}
+                />
+              ),
+            }}
+            component={ProfileTab}
+          />
+        </Tabs.Navigator>
+      </NavigationContainer>
+    </UnbindContext.Provider>
   );
+}
+
+/** Обёртка: достаёт unbind из контекста и передаёт на экран профиля. */
+function ProfileTab() {
+  const unbind = useContext(UnbindContext);
+  return <ProfileScreen onUnbind={unbind} />;
 }
 
 // Экран привязки остаётся доступным через отдельный экспорт для тестов
 export { BindScreen };
-
-const styles = StyleSheet.create({
-  topBar: {
-    paddingTop: 52,
-    paddingBottom: 10,
-    paddingHorizontal: 16,
-    backgroundColor: colors.card,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  topTitle: { fontSize: 17, fontWeight: "700", color: colors.text },
-  unbind: { fontSize: 13, color: colors.danger },
-  who: {
-    textAlign: "center",
-    fontSize: 11,
-    color: colors.textFaint,
-    backgroundColor: colors.bg,
-    paddingVertical: 4,
-  },
-});

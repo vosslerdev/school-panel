@@ -1,8 +1,6 @@
 import "server-only";
 
-import { gql, Runner, gqlAdmin } from "@/lib/graphql";
-import { generatePassword, hashPassword } from "@/lib/password";
-import { prepareEmail } from "@/lib/validation";
+import { gql, gqlAdmin, Runner } from "@/lib/graphql";
 
 // Запросы кабинета преподавателя. Скоупинг задаётся явно, по teacher_id,
 // который маршрут берёт не из тела запроса, а из сессии или привязки
@@ -234,11 +232,24 @@ export async function subjectCreate(
 ): Promise<void> {
   if (!name.trim()) throw new Error("Укажите название предмета");
   if (groupIds.length === 0) throw new Error("Выберите хотя бы одну группу");
+  // Уже привязанные группы пропускаем: пара (преподаватель, название, группа)
+  // уникальна (discipline_teacher_name_group_uq), повторная вставка упала бы.
+  const existing = await must<{ items: { group_id: number }[] }>(
+    await run(
+      `query E($t: Int!, $name: String!) {
+  items: discipline(where: { teacher_id: { _eq: $t }, name: { _eq: $name } }) { group_id }
+}`,
+      { t: teacherId, name: name.trim() },
+    ),
+  );
+  const have = new Set(existing.items.map((r) => Number(r.group_id)));
+  const fresh = groupIds.filter((g) => !have.has(g));
+  if (fresh.length === 0) throw new Error("Все выбранные группы уже привязаны к этому предмету");
   const ins = await run<{ insert_discipline?: { returning: { id: number }[] } }>(
     `mutation I($objects: [discipline_insert_input!]!) {
   insert_discipline(objects: $objects) { returning { id } }
 }`,
-    { objects: groupIds.map((g) => ({ name: name.trim(), group_id: g, teacher_id: teacherId })) },
+    { objects: fresh.map((g) => ({ name: name.trim(), group_id: g, teacher_id: teacherId })) },
   );
   if (ins.errors) throw new Error(ins.errors.map((e) => e.message).join("; "));
 }
@@ -452,6 +463,7 @@ export async function getColleagues(
 
 interface AdminRow {
   id: number;
+  name: string | null;
   avatar: string | null;
   bio: string | null;
   gift_prefs: string | null;
@@ -470,8 +482,8 @@ async function fetchAdminColleagues(run: Runner): Promise<Colleague[]> {
   return data.items.map((a) => ({
     id: a.id,
     kind: "ADMIN" as const,
-    // у администратора нет ФИО — карточка показывает роль и соцблок
-    name: "Администратор",
+    // у администратора ФИО лежит в учётной записи (app_user.name)
+    name: a.name ?? "Администратор",
     position: null,
     academicDegree: null,
     academicTitle: null,
@@ -518,6 +530,80 @@ function toColleague(t: ColleagueRow): Colleague {
 /** Экранирование спецсимволов LIKE/ILIKE, чтобы «%» в запросе не ловил всё. */
 function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+/** Подробная визитка человека для модального окна «Подробнее». */
+export interface ProfileCard {
+  id: number;
+  kind: "TEACHER" | "ADMIN";
+  name: string;
+  /** почта входа: у преподавателя закрыта (видит её только администратор) */
+  email: string | null;
+  avatar: string | null;
+  bio: string | null;
+  giftPrefs: string | null;
+  phone: string | null;
+  position: string | null;
+  office: string | null;
+  academicDegree: string | null;
+  academicTitle: string | null;
+  /** кафедра преподавателя (у администратора строки teacher нет) */
+  place: string | null;
+  /** непосредственный руководитель */
+  superior: string | null;
+}
+
+const PROFILE_QUERY = `
+  query Profile($id: Int!) {
+    row: teacher_by_pk(id: $id) {
+      id name position phone office avatar bio gift_prefs academic_degree academic_title
+      department { name }
+      superior { name }
+    }
+  }`;
+
+/**
+ * Визитка одного человека по его id (= `app_user.id`, он же `teacher.id`).
+ * Читается от admin secret: у роли TEACHER в select на `teacher` нет связей
+ * «кафедра» и «руководитель», а визитка их показывает. Границы задаёт сервер:
+ * отдаётся строка `teacher` по точному id (никакого «всех, кроме»), почта
+ * коллеги остаётся закрытой — она лежит в `app_user`, куда у роли нет доступа.
+ */
+export async function getProfileCard(id: number, run: Runner = gqlAdmin): Promise<ProfileCard | null> {
+  const res = await run<{
+    row: {
+      id: number;
+      name: string;
+      position: string | null;
+      phone: string | null;
+      office: string | null;
+      avatar: string | null;
+      bio: string | null;
+      gift_prefs: string | null;
+      academic_degree: string | null;
+      academic_title: string | null;
+      department: { name: string } | null;
+      superior: { name: string } | null;
+    } | null;
+  }>(PROFILE_QUERY, { id });
+  if (res.errors || !res.data?.row) return null;
+  const t = res.data.row;
+  return {
+    id: t.id,
+    kind: "TEACHER",
+    name: t.name,
+    email: null,
+    avatar: t.avatar,
+    bio: t.bio,
+    giftPrefs: t.gift_prefs,
+    phone: t.phone,
+    position: t.position,
+    office: t.office,
+    academicDegree: t.academic_degree,
+    academicTitle: t.academic_title,
+    place: t.department?.name ?? null,
+    superior: t.superior?.name ?? null,
+  };
 }
 
 export interface TeacherDashboard {
@@ -711,6 +797,240 @@ export async function getAbsencesSummary(run: Runner = gql): Promise<AbsenceSumm
   return [...tally.values()];
 }
 
+// ---------- Отчёты ТЗ: предметы и пропуски студента (только просмотр) ----------
+
+export interface DisciplineItem {
+  id: number;
+  name: string;
+  group: { id: number; name: string };
+}
+
+/** Предметы, которые ведёт преподаватель (вкладка «Предметы», P1). */
+export async function getMyDisciplines(teacherId: number, run: Runner = gql): Promise<DisciplineItem[]> {
+  const data = await must<{ items: DisciplineItem[] }>(
+    await run(
+      `query MD($t: Int!) {
+  items: discipline(where: { teacher_id: { _eq: $t } }, order_by: { name: asc }) { id name group { id name } }
+}`,
+      { t: teacherId },
+    ),
+  );
+  return data.items;
+}
+
+export interface DisciplineGrid {
+  discipline: { id: number; name: string; group: { id: number; name: string } };
+  /** проведённые пары предмета */
+  classes: { id: number; date: string; time_start: string }[];
+  /** студенты группы предмета */
+  students: { id: number; name: string }[];
+  /** ключ «class_id:student_id» → отметка; нет ключа — пара ещё не отмечена */
+  marks: Record<string, boolean>;
+}
+
+/** Таблица «студенты × проведённые пары» по предмету (P1, отчёт без правки). */
+export async function getDisciplineGrid(
+  teacherId: number,
+  disciplineId: number,
+  run: Runner = gql,
+): Promise<DisciplineGrid> {
+  const data = await must<{
+    row: {
+      id: number;
+      name: string;
+      teacher_id: number;
+      group: { id: number; name: string; students: { id: number; name: string }[] };
+      classes: { id: number; date: string; time_start: string; statuses: { student_id: number; present: boolean }[] }[];
+    } | null;
+  }>(
+    await run(
+      `query DG($id: Int!) {
+  row: discipline_by_pk(id: $id) {
+    id name teacher_id
+    group { id name students(order_by: { name: asc }) { id name } }
+    classes(order_by: { date: asc, time_start: asc }) { id date time_start statuses { student_id present } }
+  }
+}`,
+      { id: disciplineId },
+    ),
+  );
+  const row = data.row;
+  if (!row) throw new Error("Дисциплина не найдена");
+  if (Number(row.teacher_id) !== teacherId) throw new Error("Это не ваш предмет");
+
+  const marks: Record<string, boolean> = {};
+  for (const c of row.classes) {
+    for (const st of c.statuses) marks[`${c.id}:${st.student_id}`] = st.present;
+  }
+  return {
+    discipline: { id: row.id, name: row.name, group: { id: row.group.id, name: row.group.name } },
+    classes: row.classes.map(({ id, date, time_start }) => ({ id, date, time_start })),
+    students: row.group.students,
+    marks,
+  };
+}
+
+export interface StudentAbsenceItem {
+  class_id: number;
+  date: string;
+  time_start: string;
+  time_end: string;
+  room: string;
+  discipline_name: string;
+  teacher_name: string | null;
+}
+
+export interface StudentAbsences {
+  student: { id: number; name: string; group: { name: string } };
+  absences: StudentAbsenceItem[];
+}
+
+/** Все пропуски студента по всем предметам (P2.2, отчёт открыт всем группам):
+ * предмет, дата и время занятия, аудитория, преподаватель предмета. */
+export async function getStudentAbsences(studentId: number, run: Runner = gql): Promise<StudentAbsences> {
+  const data = await must<{
+    row: {
+      id: number;
+      name: string;
+      group: { name: string };
+      statuses: {
+        class_id: number;
+        class: { date: string; time_start: string; time_end: string; room: string; discipline: { name: string; teacher: { name: string } | null } } | null;
+      }[];
+    } | null;
+  }>(
+    await run(
+      `query SA($id: Int!) {
+  row: student_by_pk(id: $id) {
+    id name
+    group { name }
+    statuses(where: { present: { _eq: false } }) {
+      class_id
+      class { date time_start room discipline { name teacher { name } } }
+    }
+  }
+}`,
+      { id: studentId },
+    ),
+  );
+  const row = data.row;
+  if (!row) throw new Error("Студент не найден");
+
+  const absences = row.statuses
+    .filter((s): s is typeof s & { class: NonNullable<typeof s.class> } => s.class !== null)
+    .map((s) => ({
+      class_id: s.class_id,
+      date: s.class.date,
+      time_start: s.class.time_start,
+      time_end: s.class.time_end,
+      room: s.class.room,
+      discipline_name: s.class.discipline.name,
+      teacher_name: s.class.discipline.teacher?.name ?? null,
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.time_start.localeCompare(b.time_start));
+  return { student: { id: row.id, name: row.name, group: { name: row.group.name } }, absences };
+}
+
+// ---------- Профиль преподавателя (вкладка «Профиль» мобильного клиента) ----------
+
+export interface TeacherProfile {
+  name: string;
+  email: string | null;
+  department: string | null;
+  position: string | null;
+  academic_degree: string | null;
+  academic_title: string | null;
+  phone: string | null;
+  office: string | null;
+  bio: string | null;
+}
+
+/** Свои профильные данные: имя, почта, кафедра — читать; править можно
+ * только разрешённые роли TEACHER колонки (см. apply_role_permissions). */
+export async function getTeacherProfile(teacherId: number, run: Runner = gql): Promise<TeacherProfile> {
+  const data = await must<{
+    row: {
+      name: string;
+      position: string | null;
+      academic_degree: string | null;
+      academic_title: string | null;
+      phone: string | null;
+      office: string | null;
+      bio: string | null;
+      department: { name: string } | null;
+      user: { email: string } | null;
+    } | null;
+  }>(
+    await run(
+      `query TP($t: Int!) {
+  row: teacher_by_pk(id: $t) {
+    name position academic_degree academic_title phone office bio
+    department { name }
+    user { email }
+  }
+}`,
+      { t: teacherId },
+    ),
+  );
+  const row = data.row;
+  if (!row) throw new Error("Профиль не найден");
+  return {
+    name: row.name,
+    email: row.user?.email ?? null,
+    department: row.department?.name ?? null,
+    position: row.position,
+    academic_degree: row.academic_degree,
+    academic_title: row.academic_title,
+    phone: row.phone,
+    office: row.office,
+    bio: row.bio,
+  };
+}
+
+export interface TeacherProfileInput {
+  phone?: string;
+  office?: string;
+  position?: string;
+  academic_degree?: string;
+  academic_title?: string;
+  bio?: string;
+}
+
+/** Сохранение соцблока и служебных полей. Должность в схеме NOT NULL —
+ * пустая строка, остальные пустые значения уходят в NULL. Пароль, роль и
+ * почта через это право не меняются — колонок в permissions нет. */
+export async function saveTeacherProfile(
+  teacherId: number,
+  input: TeacherProfileInput,
+  run: Runner = gql,
+): Promise<void> {
+  const clean = (v?: string): string | null => {
+    const t = (v ?? "").trim();
+    return t === "" ? null : t;
+  };
+  const upd = await run(
+    `mutation SP($t: Int!, $phone: String, $office: String, $position: String, $degree: String, $title: String, $bio: String) {
+  update_teacher_by_pk(
+    pk_columns: { id: $t },
+    _set: {
+      phone: $phone, office: $office, position: $position,
+      academic_degree: $degree, academic_title: $title, bio: $bio
+    }
+  ) { id }
+}`,
+    {
+      t: teacherId,
+      phone: clean(input.phone),
+      office: clean(input.office),
+      position: clean(input.position) ?? "",
+      degree: clean(input.academic_degree),
+      title: clean(input.academic_title),
+      bio: clean(input.bio),
+    },
+  );
+  if (upd.errors) throw new Error(upd.errors.map((e) => e.message).join("; "));
+}
+
 // ---------- Кураторство: состав группы ведёт куратор (решение владельца) ----------
 
 export interface CuratorGroup {
@@ -754,47 +1074,27 @@ async function studentCurator(run: Runner, studentId: number): Promise<number | 
   return Number(res.data.row.group.curator_id);
 }
 
-/** Добавление студента: учётная запись (STUDENT) — через admin secret, как во
- * входе и сессиях: права на insert в app_user роли TEACHER не даём, иначе
- * куратор мог бы создавать учётные записи вне своей группы. Сам профиль
- * студента пишется от роли TEACHER — границу групп держит permission. */
+/** Добавление студента: создаётся только профиль, учётной записи у студента
+ * нет (решение владельца 2026-10-15 — клиентами системы по ТЗ являются только
+ * преподаватели и администратор). Запись идёт от роли TEACHER — границу
+ * курируемых групп держит permission. */
 export async function curatorAddStudent(
   teacherId: number,
   groupId: number,
   name: string,
-  email: string,
   run: Runner = gql,
-): Promise<{ password: string }> {
+): Promise<void> {
   await requireCuratedGroup(run, teacherId, groupId);
-  const prepared = prepareEmail(email);
-  if ("error" in prepared) throw new Error(prepared.error);
-  const password = generatePassword();
-
-  const acc = await must<{ insert_app_user: { returning: { id: number }[] } }>(
-    await gqlAdmin(
-      `mutation A($email: String!, $hash: String!) {
-  insert_app_user(objects: [{ email: $email, password_hash: $hash, role: "STUDENT" }]) {
-    returning { id }
-  }
-}`,
-      { email: prepared.email, hash: hashPassword(password) },
-    ),
-  );
-  const userId = acc.insert_app_user.returning[0]?.id;
-  if (!userId) throw new Error("Не удалось создать учётную запись");
+  if (!name.trim()) throw new Error("ФИО обязательно");
 
   const ins = await run<{ insert_student?: { returning: { id: number }[] } }>(
-    `mutation S($id: Int!, $name: String!, $g: Int!) {
-  insert_student(objects: [{ id: $id, name: $name, group_id: $g }]) { returning { id } }
+    `mutation S($name: String!, $g: Int!) {
+  insert_student(objects: [{ name: $name, group_id: $g }]) { returning { id } }
 }`,
-    { id: userId, name: name.trim(), g: groupId },
+    { name: name.trim(), g: groupId },
   );
-  if (ins.errors) {
-    // профиль не записался — учётку-сироту убираем обратно
-    await gqlAdmin(`mutation D($id: Int!) { delete_app_user_by_pk(id: $id) { id } }`, { id: userId });
-    throw new Error(ins.errors.map((e) => e.message).join("; "));
-  }
-  return { password };
+  if (ins.errors) throw new Error(ins.errors.map((e) => e.message).join("; "));
+  if (!ins.data?.insert_student?.returning.length) throw new Error("Не удалось добавить студента");
 }
 
 export async function curatorUpdateStudent(
@@ -834,7 +1134,4 @@ export async function curatorRemoveStudent(
   );
   if (del.errors) throw new Error(del.errors.map((e) => e.message).join("; "));
   if (!del.data?.delete_student_by_pk) throw new Error("Студент не найден");
-  // профиль ушёл — учётную запись тоже убираем (как у администратора),
-  // чтобы под удалённым студентом нельзя было войти
-  await gqlAdmin(`mutation DA($id: Int!) { delete_app_user_by_pk(id: $id) { id } }`, { id: studentId });
 }

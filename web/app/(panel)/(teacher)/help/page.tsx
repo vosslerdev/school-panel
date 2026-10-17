@@ -6,6 +6,6 @@ export const dynamic = "force-dynamic";
 // База знаний: описание ролей, модулей и инструкций. Админские статьи
 // показываются только администратору.
 export default async function Page() {
-  const session = await requireRole(["ADMIN", "TEACHER", "STUDENT"]);
+  const session = await requireRole(["ADMIN", "TEACHER"]);
   return <KnowledgeBase role={session.role} />;
 }

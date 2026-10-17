@@ -162,15 +162,14 @@ async function loadUser(userId: number): Promise<AuthUser | null> {
       email: string;
       role: string;
       avatar: string | null;
+      name: string | null;
       teacher: { name: string; avatar: string | null } | null;
-      student: { name: string } | null;
     }[];
   }>(
     `query User($id: Int!) {
       app_user(where: { id: { _eq: $id } }, limit: 1) {
-        id email role avatar
+        id email role avatar name
         teacher { name avatar }
-        student { name }
       }
     }`,
     { id: userId },
@@ -182,7 +181,8 @@ async function loadUser(userId: number): Promise<AuthUser | null> {
     id: row.id,
     email: row.email,
     role: row.role as Role,
-    name: row.teacher?.name ?? row.student?.name ?? null,
+    // ФИО преподавателя живёт в teacher, администратора — в app_user.name
+    name: row.teacher?.name ?? row.name,
     avatar: row.teacher?.avatar ?? row.avatar ?? null,
   };
 }
