@@ -9,6 +9,7 @@ import {
   getStudentAbsences,
   type AbsenceSummaryRow,
 } from "@/lib/teacher";
+import type { AbsencesRange } from "@/lib/teacher";
 
 // Выгрузка отчётов в Excel и CSV. Данные собираются на сервере тем же
 // способом, что и сами страницы (те же функции из lib/teacher.ts), поэтому
@@ -95,10 +96,13 @@ export async function summaryReport(
 
 /** Ведомость по всем группам: студент · группа · пропусков. */
 export async function studentsReport(
-  opts: { onlyWithAbsences?: boolean; actorEmail: string },
+  opts: { onlyWithAbsences?: boolean; actorEmail: string; range?: AbsencesRange },
   run: Runner = gql,
 ): Promise<ReportTable> {
-  const overview = await getGroupsOverview(run);
+  const overview = await getGroupsOverview(opts.range ?? {}, run);
+  const period = opts.range?.from || opts.range?.to
+    ? `Период: с ${opts.range.from ?? "начала"} по ${opts.range.to ?? "сегодня"} · `
+    : "";
   const rows = overview.groups
     .flatMap((g) =>
       g.students.map((s) => ({
@@ -117,7 +121,7 @@ export async function studentsReport(
     title: opts.onlyWithAbsences
       ? "Ведомость пропусков — только студенты с пропусками"
       : "Ведомость пропусков по всем группам",
-    subtitle: `Сформировано ${formattedToday()} · ${opts.actorEmail}`,
+    subtitle: `${period}Сформировано ${formattedToday()} · ${opts.actorEmail}`,
     columns: [
       { title: "Студент", width: 36 },
       { title: "Группа", width: 18 },
@@ -160,12 +164,12 @@ export async function studentReport(
 
 export function buildReport(
   kind: ReportKind,
-  input: { groupId?: number | null; onlyWithAbsences?: boolean; studentId?: number; actorEmail: string },
+  input: { groupId?: number | null; onlyWithAbsences?: boolean; studentId?: number; actorEmail: string; range?: AbsencesRange },
   run?: Runner,
 ): Promise<ReportTable> {
   if (kind === "summary") return summaryReport({ groupId: input.groupId, actorEmail: input.actorEmail }, run);
   if (kind === "students") {
-    return studentsReport({ onlyWithAbsences: input.onlyWithAbsences, actorEmail: input.actorEmail }, run);
+    return studentsReport({ onlyWithAbsences: input.onlyWithAbsences, actorEmail: input.actorEmail, range: input.range }, run);
   }
   if (!input.studentId || !Number.isFinite(input.studentId)) throw new Error("Студент не выбран");
   return studentReport(input.studentId, { actorEmail: input.actorEmail }, run);

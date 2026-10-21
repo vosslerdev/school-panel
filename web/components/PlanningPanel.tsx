@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { DatePicker } from "@/components/DatePicker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -157,8 +158,10 @@ export function PlanningPanel({
 
       <Card>
         <CardContent className="grid gap-4 p-5">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_9.5rem_7rem_7rem_9rem_auto] lg:items-end">
-            <div className="grid gap-1.5">
+          {/* flex-wrap вместо фиксированной сетки: при сужении окна поля
+              переносятся на новый ряд целиком, ничего не сжимается и не съезжает */}
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="grid min-w-56 flex-1 gap-1.5">
               <Label htmlFor="plan-subject">Предмет и группа</Label>
               <Select
                 value={form.discipline_id}
@@ -176,17 +179,16 @@ export function PlanningPanel({
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid w-44 gap-1.5">
               <Label htmlFor="plan-date">Дата</Label>
-              <Input
+              <DatePicker
                 id="plan-date"
-                type="date"
                 value={form.date}
-                onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
+                onChange={(date) => setForm((f) => ({ ...f, date }))}
                 className="rounded-full"
               />
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid w-28 gap-1.5">
               <Label htmlFor="plan-start">Начало</Label>
               <Input
                 id="plan-start"
@@ -197,7 +199,7 @@ export function PlanningPanel({
                 className="rounded-full"
               />
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid w-28 gap-1.5">
               <Label htmlFor="plan-end">Конец</Label>
               <Input
                 id="plan-end"
@@ -208,7 +210,7 @@ export function PlanningPanel({
                 className="rounded-full"
               />
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid w-36 gap-1.5">
               <Label htmlFor="plan-room">Аудитория</Label>
               <Input
                 id="plan-room"
@@ -225,7 +227,7 @@ export function PlanningPanel({
             <Button
               onClick={() => void submit()}
               disabled={saving || subjects.length === 0 || form.discipline_id === "" || !form.date}
-              className="h-9 lg:mb-0.5"
+              className="h-9"
             >
               {saving ? <Spinner data-icon="inline-start" /> : <CalendarPlus data-icon="inline-start" />}
               Добавить

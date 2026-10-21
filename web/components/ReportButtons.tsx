@@ -19,6 +19,8 @@ export function ReportButtons({
   groupId,
   studentId,
   onlyWithAbsences,
+  dateFrom,
+  dateTo,
   className,
 }: {
   kind: ReportKind;
@@ -27,6 +29,9 @@ export function ReportButtons({
   studentId?: number;
   /** ведомость только по тем, у кого есть пропуски */
   onlyWithAbsences?: boolean;
+  /** период пропусков (YYYY-MM-DD) — тем же фильтром, что на странице */
+  dateFrom?: string;
+  dateTo?: string;
   className?: string;
 }) {
   const [busy, setBusy] = useState<"xlsx" | "csv" | null>(null);
@@ -43,6 +48,8 @@ export function ReportButtons({
           group_id: groupId ?? null,
           student_id: studentId ?? null,
           only_with_absences: Boolean(onlyWithAbsences),
+          date_from: dateFrom ?? null,
+          date_to: dateTo ?? null,
         }),
       });
 

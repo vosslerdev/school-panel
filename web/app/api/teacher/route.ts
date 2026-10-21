@@ -16,6 +16,7 @@ import {
   getDisciplineGrid,
   getGroupSizes,
   getGroupsOverview,
+  parseAbsencesRange,
   getMyDisciplines,
   getRoster,
   getSchedule,
@@ -208,7 +209,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ data: { ok: true } });
       }
       case "groups_overview": {
-        const overview = await getGroupsOverview(run);
+        const overview = await getGroupsOverview(
+          parseAbsencesRange(body.date_from, body.date_to),
+          run,
+        );
         return NextResponse.json({ data: overview });
       }
       case "absences_summary": {

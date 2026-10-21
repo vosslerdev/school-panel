@@ -733,7 +733,27 @@ export interface GroupsOverview {
   absences: Record<number, number>;
 }
 
-export async function getGroupsOverview(run: Runner = gql): Promise<GroupsOverview> {
+/** Период фильтра пропусков, YYYY-MM-DD; пустые границы — «всё время». */
+export interface AbsencesRange {
+  from?: string;
+  to?: string;
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Проверяет границы периода; несоответствующие формату отбрасываются. */
+export function parseAbsencesRange(from: unknown, to: unknown): AbsencesRange {
+  const range: AbsencesRange = {};
+  if (typeof from === "string" && DATE_RE.test(from)) range.from = from;
+  if (typeof to === "string" && DATE_RE.test(to)) range.to = to;
+  // границы перепутаны местами — молча меняем, фильтр должен работать
+  if (range.from && range.to && range.from > range.to) {
+    [range.from, range.to] = [range.to, range.from];
+  }
+  return range;
+}
+
+export async function getGroupsOverview(range: AbsencesRange = {}, run: Runner = gql): Promise<GroupsOverview> {
   const g = await must<{ items: GroupsOverview["groups"] }>(
     await run(
       `query G {
@@ -744,10 +764,21 @@ export async function getGroupsOverview(run: Runner = gql): Promise<GroupsOvervi
 }`,
     ),
   );
+  // Период вшивается в текст запроса: значения строго YYYY-MM-DD (parseAbsencesRange),
+  // а у Constellation 0.7.1 поведение null-переменных в компараторах не проверено.
+  // Обе границы идут одним блоком class: повтор ключа в where GraphQL не разбирает
+  // («There can be only one input field named "class"»).
+  const conds = ['present: { _eq: false }'];
+  if (range.from || range.to) {
+    const dateConds: string[] = [];
+    if (range.from) dateConds.push(`_gte: "${range.from}"`);
+    if (range.to) dateConds.push(`_lte: "${range.to}"`);
+    conds.push(`class: { date: { ${dateConds.join(", ")} } }`);
+  }
   const st = await must<{ items: { student_id: number }[] }>(
     await run(
       `query A {
-  items: status(where: { present: { _eq: false } }) { student_id }
+  items: status(where: { ${conds.join(", ")} }) { student_id }
 }`,
     ),
   );

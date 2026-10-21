@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { sessionActor, writeAudit } from "@/lib/audit";
 import { buildReport, renderCsv, renderXlsx, reportFileName, type ReportKind } from "@/lib/reports";
+import { parseAbsencesRange } from "@/lib/teacher";
 import { getSession } from "@/lib/session";
 
 // Выгрузка отчётов в Excel и CSV. Файл собирает сервер: он читает ровно те
@@ -30,11 +31,14 @@ export async function POST(req: NextRequest) {
   const studentId = body.student_id ? Number(body.student_id) : undefined;
 
   try {
+    // Период применяется к ведомости по студентам; неизвестные форматы
+    // отбрасываются в parseAbsencesRange, файл остаётся консистентен экрану.
     const table = await buildReport(kind, {
       groupId: Number.isFinite(groupId as number) ? groupId : null,
       onlyWithAbsences: Boolean(body.only_with_absences),
       studentId,
       actorEmail: session.email,
+      range: parseAbsencesRange(body.date_from, body.date_to),
     });
 
     const stem = reportFileName(kind, kind === "student" ? table.title.replace(/^Пропуски — /, "") : undefined);

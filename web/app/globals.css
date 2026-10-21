@@ -319,3 +319,36 @@
     backdrop-filter: none;
   }
 }
+
+/* Анимации magic-ui (registry magicui): ShineBorder и Meteors */
+@theme {
+    --animate-shine: shine var(--duration, 14s) linear infinite;
+
+    @keyframes shine {
+        0% {
+            background-position: 0% 0%;
+        }
+        50% {
+            background-position: 100% 100%;
+        }
+        to {
+            background-position: 0% 0%;
+        }
+    }
+}
+
+/* Автозаполнение браузера в полях TypingInput (страница входа). Chrome
+   перекрашивает нативный текст (-webkit-text-fill-color), тот пробивается
+   сквозь прозрачный слой поля и дублируется зеркалом — текст выглядит
+   жирным. Под автозаполнением зеркало скрывается, показывает нативное
+   значение; белая подложка не даёт Chrome перекрасить фон поля. */
+.typing-field:has(input:-webkit-autofill) [data-typing-mirror],
+.typing-field:has(input:autofill) [data-typing-mirror] {
+    display: none;
+}
+
+input[data-typing-input]:-webkit-autofill,
+input[data-typing-input]:autofill {
+    -webkit-box-shadow: 0 0 0 1000px #fff inset;
+    caret-color: #1f7ed4;
+}

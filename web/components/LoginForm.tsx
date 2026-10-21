@@ -7,7 +7,14 @@ import { toast } from "@/components/ui/toast";
 
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { Card, CardContent } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -16,9 +23,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ShineBorder } from "@/components/ui/shine-border";
 import { Separator } from "@/components/ui/separator";
+import { TypingInput } from "@/components/TypingInput";
 
 // Три способа входа (AGENTS.md п.10, п.13): пароль, ключ входа преподавателя
 // и SSO через Zitadel. Форма по ключу спрятана в диалог, чтобы основная
@@ -123,76 +131,92 @@ export function LoginForm({ ssoEnabled }: LoginFormProps) {
   };
 
   return (
-    <Card className="w-full border-neutral-200/80 shadow-sm">
-      <CardContent className="pt-6">
-        {/* noValidate: сообщения о заполнении — свои (toast), а не баблы браузера */}
-        <form className="grid gap-4" onSubmit={submit} noValidate>
-          <div className="grid gap-1.5">
-            <Label htmlFor="email">Корпоративная почта</Label>
-            <Input
-              id="email"
-              type="email"
-              name="username"
-              autoComplete="username"
-              required
-              spellCheck={false}
-              // На входе домен не дописывается: адрес вводится целиком.
-              placeholder="i.ivanov@vsu.by"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </div>
-
-          <div className="grid gap-1.5">
-            <Label htmlFor="password">Пароль</Label>
-            <div className="relative">
-              <Input
-                id="password"
-                type={reveal ? "text" : "password"}
-                autoComplete="current-password"
+    <>
+      {/* relative + overflow-hidden: ShineBorder рисуется по контуру карточки */}
+      <Card className="relative w-full overflow-hidden">
+        <ShineBorder shineColor={["#A07CFE", "#FE8FB5", "#FFBE7B"]} />
+        <CardHeader>
+          <CardTitle>Вход</CardTitle>
+          <CardDescription>
+            Корпоративная почта, ключ входа или SSO — на выбор
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {/* noValidate: сообщения о заполнении — свои (toast), а не баблы браузера */}
+          <form id="login-form" className="grid gap-4" onSubmit={submit} noValidate>
+            <div className="grid gap-1.5">
+              <Label htmlFor="email">Корпоративная почта</Label>
+              {/* На входе домен не дописывается: адрес вводится целиком. */}
+              <TypingInput
+                id="email"
+                type="email"
+                name="username"
+                autoComplete="username"
                 required
-                className="pr-9"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                spellCheck={false}
+                placeholder="i.ivanov@vsu.by"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
               />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                tabIndex={-1}
-                aria-label={reveal ? "Скрыть пароль" : "Показать пароль"}
-                className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground"
-                onClick={() => setReveal((v) => !v)}
-              >
-                {reveal ? <EyeOff /> : <Eye />}
-              </Button>
             </div>
-          </div>
 
-          <Button type="submit" size="lg" disabled={pending}>
+            <div className="grid gap-1.5">
+              <Label htmlFor="password">Пароль</Label>
+              <div className="relative">
+                {/* masked: в зеркале печатаются точки, пароль не раскрывается */}
+                <TypingInput
+                  id="password"
+                  type={reveal ? "text" : "password"}
+                  masked={!reveal}
+                  autoComplete="current-password"
+                  required
+                  className="pr-9"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  tabIndex={-1}
+                  aria-label={reveal ? "Скрыть пароль" : "Показать пароль"}
+                  className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground"
+                  onClick={() => setReveal((v) => !v)}
+                >
+                  {reveal ? <EyeOff /> : <Eye />}
+                </Button>
+              </div>
+            </div>
+          </form>
+
+          <Separator className="my-5" />
+
+          <div className="grid gap-2">
+            <Button type="button" variant="outline" onClick={() => setDialog("key")}>
+              <KeyRound data-icon="inline-start" />
+              Войти по ключу
+            </Button>
+            {ssoEnabled && (
+              <Button type="button" variant="outline" onClick={() => (window.location.href = "/api/auth/sso")}>
+                <LogIn data-icon="inline-start" />
+                Войти через корпоративный аккаунт
+              </Button>
+            )}
+          </div>
+        </CardContent>
+        <CardFooter>
+          <Button type="submit" form="login-form" size="lg" className="w-full" disabled={pending}>
             {pending && <Spinner data-icon="inline-start" />}
             {pending ? "Проверяем…" : "Войти"}
           </Button>
-        </form>
-
-        <Separator className="my-5" />
-
-        <div className="grid gap-2">
-          <Button type="button" variant="outline" onClick={() => setDialog("key")}>
-            <KeyRound data-icon="inline-start" />
-            Войти по ключу
-          </Button>
-          {ssoEnabled && (
-            <Button type="button" variant="outline" onClick={() => (window.location.href = "/api/auth/sso")}>
-              <LogIn data-icon="inline-start" />
-              Войти через корпоративный аккаунт
-            </Button>
-          )}
-        </div>
-      </CardContent>
+        </CardFooter>
+      </Card>
 
       <Dialog open={dialog === "key"} onOpenChange={(open) => !open && closeDialog()}>
-        <DialogContent>
+        {/* overflow-hidden без relative: relative каскадом побеждает fixed
+            у DialogContent (cn не сливает классы) и окно уезжает вниз страницы */}
+        <DialogContent className="overflow-hidden">
+          <ShineBorder shineColor={["#A07CFE", "#FE8FB5", "#FFBE7B"]} />
           <DialogHeader>
             <DialogTitle>Вход по ключу</DialogTitle>
             <DialogDescription>
@@ -202,7 +226,7 @@ export function LoginForm({ ssoEnabled }: LoginFormProps) {
           <form className="grid gap-4" onSubmit={submitKey}>
             <div className="grid gap-1.5">
               <Label htmlFor="access-key">Ключ входа</Label>
-              <Input
+              <TypingInput
                 id="access-key"
                 name="access-key"
                 autoComplete="off"
@@ -232,6 +256,6 @@ export function LoginForm({ ssoEnabled }: LoginFormProps) {
           </form>
         </DialogContent>
       </Dialog>
-    </Card>
+    </>
   );
 }

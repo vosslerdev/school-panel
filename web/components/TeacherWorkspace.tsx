@@ -49,6 +49,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PersonChip, PersonMonogram, plural } from "@/components/people-primitives";
 import { PrintButton } from "@/components/PrintButton";
+import { DateRangePicker, type AbsencesRangeValue } from "@/components/DateRangePicker";
 import { ReportButtons } from "@/components/ReportButtons";
 import { TeacherPicker } from "@/components/TeacherPicker";
 import { Option } from "@/lib/entities";
@@ -1020,13 +1021,20 @@ export function StudentsTab() {
   const [limit, setLimit] = useState(24);
   const [detail, setDetail] = useState<AbsencesDetail | null>(null);
   const [detailBusy, setDetailBusy] = useState(false);
+  // период пропусков «с … по …»: фильтрует и страницу, и выгрузку
+  const [range, setRange] = useState<AbsencesRangeValue>({});
 
   useEffect(() => {
-    void tapi<GroupsOverview>({ action: "groups_overview" }).then((r) => {
+    setOverview(null);
+    void tapi<GroupsOverview>({
+      action: "groups_overview",
+      date_from: range.from ?? null,
+      date_to: range.to ?? null,
+    }).then((r) => {
       if (r.errors) toast({ message: r.errors.map((e) => e.message).join("; "), state: "error" });
       else if (r.data) setOverview(r.data);
     });
-  }, []);
+  }, [range.from, range.to]);
 
   // Детализация по студенту: все пропуски по всем предметам (P2.2) —
   // предмет, дата и время занятия, аудитория, преподаватель.
@@ -1083,8 +1091,14 @@ export function StudentsTab() {
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2">
+          <DateRangePicker value={range} onChange={setRange} />
           <div className="flex flex-wrap items-center gap-1.5">
-            <ReportButtons kind="students" onlyWithAbsences={absenceFilter === "with"} />
+            <ReportButtons
+              kind="students"
+              onlyWithAbsences={absenceFilter === "with"}
+              dateFrom={range.from}
+              dateTo={range.to}
+            />
             <PrintButton label="Печать ведомости" />
           </div>
           <div className="relative w-full sm:w-72">
@@ -1180,6 +1194,9 @@ export function StudentsTab() {
         <div>
           Студентов: {all.length} · с пропусками: {withAbsences} · всего пропусков: {totalAbsences} ·
           сформировано {todayRu()}
+          {range.from || range.to
+            ? ` · период: с ${range.from ?? "начала"} по ${range.to ?? "сегодня"}`
+            : ""}
         </div>
       </div>
 
@@ -1228,6 +1245,7 @@ export function StudentsTab() {
                 onClick={() => {
                   setSearch("");
                   setAbsenceFilter("all");
+                  setRange({});
                 }}
               >
                 Сбросить фильтры
