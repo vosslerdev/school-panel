@@ -38,8 +38,6 @@ RELATIONSHIPS = [
     # ключи входа: чей ключ — в админском списке ключей; created_by остаётся
     # колонкой (relationship нельзя назвать именем существующей колонки)
     ("object", "teacher_login_key", "teacher", {"foreign_key_constraint_on": "teacher_id"}),
-    # коды входа: чей код — в админском списке «Коды и ключи входа»
-    ("object", "login_code", "teacher", {"foreign_key_constraint_on": "teacher_id"}),
     # тикет поддержки: кто автор и кто ответил (страницы «Помощь» и «Алерты»)
     ("object", "support_ticket", "user", {"foreign_key_constraint_on": "user_id"}),
     ("object", "support_ticket", "admin", {"foreign_key_constraint_on": "admin_id"}),

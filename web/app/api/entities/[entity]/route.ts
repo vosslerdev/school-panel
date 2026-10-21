@@ -20,8 +20,8 @@ import {
 import { prepareEmail, validateEntityData } from "@/lib/validation";
 
 import { sessionActor, writeAudit } from "@/lib/audit";
+import { issueAccessKey } from "@/lib/access-keys";
 import { gql, gqlAdmin } from "@/lib/graphql";
-import { issueLoginCode } from "@/lib/login-codes";
 import { getSession } from "@/lib/session";
 
 interface RouteParams {
@@ -126,16 +126,16 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
           const prepared = prepareEmail(data.email ?? "");
           if ("error" in prepared) problems.push(prepared.error);
           else email = prepared.email;
-          // Вместо временного пароля преподаватель получает одноразовый
-          // шестизначный код и входит по нему один раз (решение владельца
-          // 2026-10-15). Код выдаётся сервером и возвращается один раз.
+          // Учётная запись создаётся без пароля: вход — по ключу, который
+          // выдаётся сервером ниже и возвращается один раз (решение владельца
+          // 2026-10-19, коды первого входа удалены).
         }
         if (problems.length > 0) return badRequest(problems);
 
         const normalized = cfg.userLinked ? { ...data, email } : data;
         const { query, buildVariables } = buildCreateMutation(cfg);
         // У нового преподавателя пароля нет: password_hash остаётся NULL,
-        // пока он не задаст его сам после входа по коду.
+        // пока он не задаст его сам в профиле после первого входа по ключу.
         const variables = cfg.userLinked
           ? buildVariables(normalized, null)
           : buildVariables(normalized);
@@ -155,18 +155,18 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
           summary: `Создание: ${cfg.title.toLowerCase()} ${normalized[cfg.labelField] ?? ""}`.trim(),
         });
 
-        let generatedCode: string | undefined;
+        let generatedKey: string | undefined;
         if (cfg.userLinked && createdId !== null) {
-          const issued = await issueLoginCode(createdId, session.id);
-          generatedCode = issued.code;
+          const issued = await issueAccessKey(createdId, session.id);
+          generatedKey = issued.key;
           await writeAudit(sessionActor(session), {
-            action: "code_issue",
+            action: "key_issue",
             entity: "teacher",
             entityId: createdId,
-            summary: "Выдан код первого входа преподавателю",
+            summary: "Выдан ключ входа преподавателю",
           });
         }
-        return NextResponse.json({ ok: true, data: res.data, generatedCode });
+        return NextResponse.json({ ok: true, data: res.data, generatedKey });
       }
 
       case "update": {

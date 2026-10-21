@@ -76,6 +76,6 @@ export interface ApplyResult {
   created_groups: number;
   duplicates: number;
   blocked: { date: string; group: string; reason: string }[];
-  /** показывается один раз: email + код первого входа новых преподавателей */
-  credentials?: { name: string; email: string; code: string }[];
+  /** показывается один раз: email + ключ входа новых преподавателей */
+  credentials?: { name: string; email: string; key: string }[];
 }

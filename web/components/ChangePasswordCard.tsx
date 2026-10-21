@@ -9,7 +9,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/validation";
 
-// Смена собственного пароля: подтверждение текущим, все прочие сессии отзываются.
+// Смена собственного пароля. Если пароль уже задан — подтверждение текущим;
+// если ещё нет (первый вход по ключу), поле «Текущий пароль» оставляют пустым:
+// сервер видит password_hash = NULL и принимает форму без него. В обоих случаях
+// все прочие сессии отзываются.
 export function ChangePasswordCard() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -37,7 +40,7 @@ export function ChangePasswordCard() {
       setCurrent("");
       setNext("");
       setRepeat("");
-      toast({ message: "Пароль изменён. Другие сессии завершены.", state: "success" });
+      toast({ message: "Пароль сохранён. Другие сессии завершены.", state: "success" });
     } finally {
       setPending(false);
     }
@@ -46,9 +49,10 @@ export function ChangePasswordCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Смена пароля</CardTitle>
+        <CardTitle className="text-base">Пароль</CardTitle>
         <CardDescription>
           От {MIN_PASSWORD_LENGTH} до {MAX_PASSWORD_LENGTH} символов. Другие сессии будут завершены.
+          Если пароля ещё нет (вход по ключу), поле «Текущий пароль» оставьте пустым.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -59,7 +63,6 @@ export function ChangePasswordCard() {
               id="cp-current"
               type="password"
               autoComplete="current-password"
-              required
               value={current}
               onChange={(e) => setCurrent(e.target.value)}
             />
@@ -91,7 +94,7 @@ export function ChangePasswordCard() {
             </div>
           </div>
           <Button type="submit" disabled={pending}>
-            {pending ? "Сохраняем…" : "Сменить пароль"}
+            {pending ? "Сохраняем…" : "Сохранить пароль"}
           </Button>
         </form>
       </CardContent>

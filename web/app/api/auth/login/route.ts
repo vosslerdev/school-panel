@@ -27,7 +27,7 @@ interface UserRow {
   id: number;
   email: string;
   role: string;
-  /** NULL у преподавателя, который ещё не задал пароль (вошёл по коду и не завершил вход) */
+  /** NULL у преподавателя, который вошёл по ключу и ещё не задал пароль */
   password_hash: string | null;
   teacher: { name: string } | null;
 }

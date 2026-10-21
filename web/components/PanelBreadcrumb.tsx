@@ -23,7 +23,7 @@ const TITLES: Record<string, string> = {
   "/admin/users": "Все пользователи",
   "/admin/audit": "Журнал действий",
   "/admin/import": "Импорт расписания",
-  "/access-keys": "Коды и ключи входа",
+  "/access-keys": "Ключи входа",
   "/help": "База знаний",
   "/help/ticket": "Создать тикет",
   "/alerts": "Алерты",

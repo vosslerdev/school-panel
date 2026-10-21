@@ -75,7 +75,7 @@ const SECTION_CARDS: CardSpec[] = [
 const QUICK_LINKS = [
   { href: "/workspace", label: "Кабинет преподавателя", icon: Presentation },
   { href: "/admin/devices", label: "Устройства преподавателей", icon: Smartphone },
-  { href: "/access-keys", label: "Коды и ключи входа", icon: KeyRound },
+  { href: "/access-keys", label: "Ключи входа", icon: KeyRound },
   { href: "/profile", label: "Профиль", icon: UserRound },
 ];
 
@@ -104,7 +104,7 @@ export default async function Dashboard() {
           <Button variant="outline" size="sm" asChild>
             <Link href="/access-keys">
               <KeyRound data-icon="inline-start" />
-              Коды и ключи входа
+              Ключи входа
             </Link>
           </Button>
           <Button size="sm" asChild>

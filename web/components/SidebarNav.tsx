@@ -96,7 +96,7 @@ const NAV: NavGroup[] = [
       { href: "/alerts", label: "Алерты", icon: BellRing },
       { href: "/admin/audit", label: "Журнал действий", icon: ScrollText },
       { href: "/admin/devices", label: "Устройства", icon: Smartphone },
-      { href: "/access-keys", label: "Коды и ключи входа", icon: KeyRound },
+      { href: "/access-keys", label: "Ключи входа", icon: KeyRound },
       { href: "/profile", label: "Аккаунты", icon: UserRound },
     ],
   },

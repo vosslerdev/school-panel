@@ -289,8 +289,8 @@ export function buildCreateMutation(cfg: EntityConfig): {
     // Constellation 0.7.1 его не поддерживает вовсе — такие запросы
     // маршрутизируются через Hasura (см. route.ts).
     // password_hash nullable: у нового преподавателя пароля нет, он задаёт его
-    // сам после первого входа по одноразовому коду (решение владельца
-    // 2026-10-15, миграция 1793254400000_login_code).
+    // сам в профиле после первого входа по ключу (решение владельца 2026-10-19;
+    // одноразовые коды первого входа удалены, миграция 1793696000000_drop_login_code).
     const query = `
 mutation Create($email: String!, $passwordHash: String${fieldVars ? ", " + fieldVars : ""}) {
   insert_${cfg.table}(objects: [{

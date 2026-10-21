@@ -1,7 +1,7 @@
 import "server-only";
 
 import { gqlAdmin } from "@/lib/graphql";
-import { issueLoginCode } from "@/lib/login-codes";
+import { issueAccessKey } from "@/lib/access-keys";
 import { prepareEmail } from "@/lib/validation";
 import { guessYear, norm, normTime, suggestEmails, teacherMatches } from "@/lib/import-teachers";
 import type { ParsedClass } from "@/lib/import-schedule";
@@ -124,9 +124,8 @@ export interface ApplyResult {
   created_groups: number;
   duplicates: number;
   blocked: { date: string; group: string; reason: string }[];
-  /** Показывается один раз: email + временный пароль новых преподавателей. */
-  /** показывается один раз: email + код первого входа новых преподавателей */
-  credentials: { name: string; email: string; code: string }[];
+  /** показывается один раз: email + ключ входа новых преподавателей */
+  credentials: { name: string; email: string; key: string }[];
 }
 
 export async function applyImport({ classes, createTeachers }: ApplyInput): Promise<ApplyResult> {
@@ -167,8 +166,8 @@ export async function applyImport({ classes, createTeachers }: ApplyInput): Prom
     }
     taken.add(prepared.email);
 
-    // Учётная запись создаётся без пароля (миграция 1793254400000_login_code):
-    // преподаватель входит по одноразовому коду и сам задаёт пароль.
+    // Учётная запись создаётся без пароля: преподаватель входит по ключу
+    // входа и сам задаёт пароль в профиле (решение владельца 2026-10-19).
     const res = await gqlAdmin<{ items: { returning: { id: number; name: string }[] } }>(
       `mutation T($name: String!, $email: String!) {
   items: insert_teacher(objects: [{
@@ -189,9 +188,9 @@ export async function applyImport({ classes, createTeachers }: ApplyInput): Prom
       );
       continue;
     }
-    const issued = await issueLoginCode(row.id, null);
-    // код собирается по ходу цикла: показывается один раз в отчёте импорта
-    credentials.push({ name: row.name, email: prepared.email, code: issued.code });
+    const issued = await issueAccessKey(row.id, null);
+    // ключ собирается по ходу цикла: показывается один раз в отчёте импорта
+    credentials.push({ name: row.name, email: prepared.email, key: issued.key });
     teacherOutcome.set(norm(name), row);
     teachers.push(row);
     created_teachers++;

@@ -7,7 +7,9 @@ import { Role } from "@/lib/jwt";
 import { maxAttempts, noteFailure, resetAttempts } from "@/lib/attempt-limit";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/validation";
 
-// Смена пароля пользователем: без сессии нельзя, без старого пароля тоже.
+// Смена пароля пользователем: без сессии нельзя. Если пароль уже задан —
+// требуется подтверждение текущим; у преподавателя, вошедшего по ключу и ещё
+// не имеющего пароля (password_hash NULL), поле текущего пароля не нужно.
 // После смены все прочие сессии пользователя отзываются, текущая остаётся
 // живой (перезаписывается новая пара токенов). Подбор текущего пароля из
 // похищенной сессии ограничивается лимитом попыток на пользователя.
@@ -27,7 +29,7 @@ interface UserRow {
   id: number;
   email: string;
   role: string;
-  /** NULL у преподавателя, который ещё не задал пароль (вошёл по коду и не завершил вход) */
+  /** NULL у преподавателя, который вошёл по ключу и ещё не задал пароль */
   password_hash: string | null;
   teacher: { name: string } | null;
 }
@@ -37,9 +39,9 @@ export async function POST(req: NextRequest) {
   const currentPassword = String(body.currentPassword ?? "");
   const newPassword = String(body.newPassword ?? "");
 
-  if (!currentPassword || !newPassword) {
+  if (!newPassword) {
     return NextResponse.json(
-      { ok: false, errors: [{ message: "Заполните оба поля" }] },
+      { ok: false, errors: [{ message: "Введите новый пароль" }] },
       { status: 400 },
     );
   }
@@ -71,20 +73,29 @@ export async function POST(req: NextRequest) {
     id: session.id,
   });
   const row = res.data?.app_user[0];
-  if (!row || !row.password_hash || !verifyPassword(currentPassword, row.password_hash)) {
-    noteFailure(attemptKey, ATTEMPT_WINDOW_MS);
+  if (!row) {
     return NextResponse.json(
-      { ok: false, errors: [{ message: "Текущий пароль неверный" }] },
-      { status: 401 },
+      { ok: false, errors: [{ message: "Учётная запись не найдена" }] },
+      { status: 404 },
     );
+  }
+  // Пароль ещё не задан (первый вход по ключу): поле текущего пароля не нужно.
+  if (row.password_hash) {
+    if (!currentPassword || !verifyPassword(currentPassword, row.password_hash)) {
+      noteFailure(attemptKey, ATTEMPT_WINDOW_MS);
+      return NextResponse.json(
+        { ok: false, errors: [{ message: "Текущий пароль неверный" }] },
+        { status: 401 },
+      );
+    }
+    if (currentPassword === newPassword) {
+      return NextResponse.json(
+        { ok: false, errors: [{ message: "Новый пароль совпадает с текущим" }] },
+        { status: 400 },
+      );
+    }
   }
   resetAttempts(attemptKey);
-  if (currentPassword === newPassword) {
-    return NextResponse.json(
-      { ok: false, errors: [{ message: "Новый пароль совпадает с текущим" }] },
-      { status: 400 },
-    );
-  }
 
   await gqlAdmin(
     `mutation SetHash($id: Int!, $hash: String!) {

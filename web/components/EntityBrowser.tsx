@@ -55,7 +55,7 @@ interface GqlError {
 interface ApiResponse<T> {
   data?: T;
   errors?: GqlError[];
-  generatedCode?: string;
+  generatedKey?: string;
 }
 
 async function api<T>(entity: string, payload: Record<string, unknown>): Promise<ApiResponse<T>> {
@@ -89,7 +89,7 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<FormValues>({});
   const [formError, setFormError] = useState("");
-  const [issued, setIssued] = useState<{ email: string; code: string; teacher: string } | null>(null);
+  const [issued, setIssued] = useState<{ email: string; key: string; teacher: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
   const [options, setOptions] = useState<Record<string, Option[]>>({});
@@ -193,18 +193,18 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
     const payload = creating
       ? { action: "create", data }
       : { action: "update", id: editing!.id, data: form };
-    const res = await api<{ generatedCode?: string }>(entity, payload);
+    const res = await api<{ generatedKey?: string }>(entity, payload);
     setSaving(false);
     if (res.errors) {
       setFormError(res.errors.map((e) => e.message).join("; "));
       return;
     }
 
-    // Код первого входа показывается один раз: админ передаёт его
-    // преподавателю, тот входит по коду и сам задаёт себе пароль.
-    if (creating && cfg.userLinked && res.generatedCode) {
+    // Ключ входа показывается один раз: админ передаёт его преподавателю,
+    // тот входит по ключу и сам задаёт себе пароль в профиле.
+    if (creating && cfg.userLinked && res.generatedKey) {
       setIssued({
-        code: res.generatedCode,
+        key: res.generatedKey,
         email: String(form.email ?? ""),
         teacher: String(form.name ?? ""),
       });
@@ -566,25 +566,24 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
           <DialogHeader>
             <DialogTitle>Учётная запись создана</DialogTitle>
             <DialogDescription>
-              Передайте преподавателю код первого входа — он показывается один раз и сгорает
-              после первого использования.
+              Передайте преподавателю ключ входа — он показывается один раз и действует 30 дней.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
             <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3">
               <div className="text-xs text-muted-foreground">логин (email)</div>
               <div className="text-sm font-medium">{issued?.email}</div>
-              <div className="mt-2 text-xs text-muted-foreground">код первого входа</div>
-              <div className="font-mono text-2xl tracking-[0.3em] tabular-nums">{issued?.code}</div>
+              <div className="mt-2 text-xs text-muted-foreground">ключ входа</div>
+              <div className="font-mono text-base tracking-wider break-all">{issued?.key}</div>
             </div>
             <div className="flex gap-2">
               <Button
                 type="button"
                 onClick={() => {
                   void navigator.clipboard.writeText(
-                    `Логин: ${String(issued?.email)}\nКод первого входа: ${String(issued?.code)}`,
+                    `Логин: ${String(issued?.email)}\nКлюч входа: ${String(issued?.key)}`,
                   );
-                  toast({ message: "Логин и код скопированы", state: "success" });
+                  toast({ message: "Логин и ключ скопированы", state: "success" });
                 }}
               >
                 <Copy className="size-4" />
