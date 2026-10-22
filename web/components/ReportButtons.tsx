@@ -21,6 +21,7 @@ export function ReportButtons({
   onlyWithAbsences,
   dateFrom,
   dateTo,
+  includeArchived,
   className,
 }: {
   kind: ReportKind;
@@ -32,6 +33,8 @@ export function ReportButtons({
   /** период пропусков (YYYY-MM-DD) — тем же фильтром, что на странице */
   dateFrom?: string;
   dateTo?: string;
+  /** включить выпущенные группы и архив */
+  includeArchived?: boolean;
   className?: string;
 }) {
   const [busy, setBusy] = useState<"xlsx" | "csv" | null>(null);
@@ -50,6 +53,7 @@ export function ReportButtons({
           only_with_absences: Boolean(onlyWithAbsences),
           date_from: dateFrom ?? null,
           date_to: dateTo ?? null,
+          include_archived: Boolean(includeArchived),
         }),
       });
 

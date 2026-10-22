@@ -728,7 +728,13 @@ export async function getTeacherDashboard(teacherId: number, run: Runner = gql):
 }
 
 export interface GroupsOverview {
-  groups: { id: number; name: string; year: number; students: { id: number; name: string }[] }[];
+  groups: {
+    id: number;
+    name: string;
+    year: number;
+    status: "active" | "graduated";
+    students: { id: number; name: string; status: "active" | "archived" }[];
+  }[];
   /** число пропусков (present = false) на студента */
   absences: Record<number, number>;
 }
@@ -753,13 +759,24 @@ export function parseAbsencesRange(from: unknown, to: unknown): AbsencesRange {
   return range;
 }
 
-export async function getGroupsOverview(range: AbsencesRange = {}, run: Runner = gql): Promise<GroupsOverview> {
+export async function getGroupsOverview(
+  range: AbsencesRange = {},
+  opts: { includeArchived?: boolean } = {},
+  run: Runner = gql,
+): Promise<GroupsOverview> {
+  // По умолчанию выпущенные группы и студенты в архиве скрыты: списки
+  // остаются читаемыми спустя годы. Данные и отметки не удаляются —
+  // с флагом includeArchived отчёты показывают всё (P2.2, история).
+  const groupWhere = opts.includeArchived ? "" : `(where: { status: { _neq: "graduated" } })`;
+  const studentArgs = opts.includeArchived
+    ? `(order_by: { name: asc })`
+    : `(where: { status: { _neq: "archived" } }, order_by: { name: asc })`;
   const g = await must<{ items: GroupsOverview["groups"] }>(
     await run(
       `query G {
-  items: study_group(order_by: { name: asc }) {
-    id name year
-    students(order_by: { name: asc }) { id name }
+  items: study_group${groupWhere} (order_by: { name: asc }) {
+    id name year status
+    students${studentArgs} { id name status }
   }
 }`,
     ),
@@ -1067,7 +1084,8 @@ export async function saveTeacherProfile(
 export interface CuratorGroup {
   id: number;
   name: string;
-  students: { id: number; name: string; phone: string }[];
+  status: "active" | "graduated";
+  students: { id: number; name: string; phone: string; status: "active" | "archived" }[];
 }
 
 export async function getCuratorGroups(teacherId: number, run: Runner = gql): Promise<CuratorGroup[]> {
@@ -1075,8 +1093,8 @@ export async function getCuratorGroups(teacherId: number, run: Runner = gql): Pr
     await run(
       `query CG($t: Int!) {
   items: study_group(where: { curator_id: { _eq: $t } }, order_by: { name: asc }) {
-    id name
-    students(order_by: { name: asc }) { id name phone }
+    id name status
+    students(order_by: [{ status: asc }, { name: asc }]) { id name phone status }
   }
 }`,
       { t: teacherId },
@@ -1134,17 +1152,24 @@ export async function curatorUpdateStudent(
   name: string,
   phone: string,
   run: Runner = gql,
+  status?: "active" | "archived",
 ): Promise<void> {
   if (!name.trim()) throw new Error("ФИО обязательно");
+  if (status !== undefined && status !== "active" && status !== "archived") {
+    throw new Error("Неизвестный статус студента");
+  }
   const curatorId = await studentCurator(run, studentId);
   if (curatorId === null) throw new Error("Студент не найден");
   if (curatorId !== teacherId) throw new Error("Вы не куратор группы этого студента");
 
   const upd = await run<{ update_student_by_pk: { id: number } | null }>(
-    `mutation U($id: Int!, $name: String!, $phone: String!) {
-  update_student_by_pk(pk_columns: { id: $id }, _set: { name: $name, phone: $phone }) { id }
+    `mutation U($id: Int!, $set: student_set_input!) {
+  update_student_by_pk(pk_columns: { id: $id }, _set: $set) { id }
 }`,
-    { id: studentId, name: name.trim(), phone },
+    {
+      id: studentId,
+      set: { name: name.trim(), phone, ...(status ? { status } : {}) },
+    },
   );
   if (upd.errors) throw new Error(upd.errors.map((e) => e.message).join("; "));
   if (!upd.data?.update_student_by_pk) throw new Error("Студент не найден");

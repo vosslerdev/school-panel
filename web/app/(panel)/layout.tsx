@@ -1,4 +1,5 @@
 import { PanelBreadcrumb } from "@/components/PanelBreadcrumb";
+import { PasswordChangeGuard } from "@/components/PasswordChangeGuard";
 import { ReminderBell } from "@/components/ReminderBell";
 import { SessionRenewer } from "@/components/SessionRenewer";
 import { SidebarNav } from "@/components/SidebarNav";
@@ -30,6 +31,8 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         </header>
         <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">{children}</div>
       </SidebarInset>
+      {/* Временный пароль: обязательная смена сразу после входа */}
+      <PasswordChangeGuard />
     </SidebarProvider>
   );
 }

@@ -79,11 +79,14 @@ export function ImportResult({ result }: { result: NonNullable<ApplyResultLike> 
 
       {result.credentials && result.credentials.length > 0 && (
         <div className="rounded-xl border border-border/70 p-3 text-sm">
-          <div className="mb-2 font-medium">Новые преподаватели — ключи входа показываются один раз</div>
+          <div className="mb-2 font-medium">
+            Новые преподаватели — временные пароли показываются один раз; после входа
+            преподаватель задаст свой пароль
+          </div>
           <div className="grid gap-1">
             {result.credentials.map((c) => (
               <div key={c.email} className="font-mono text-xs">
-                {c.name} · {c.email} · {c.key}
+                {c.name} · {c.email} · пароль {c.password}
               </div>
             ))}
           </div>
@@ -116,5 +119,5 @@ type ApplyResultLike = {
   created_groups: number;
   duplicates: number;
   blocked: { date: string; group: string; reason: string }[];
-  credentials?: { name: string; email: string; key: string }[];
+  credentials?: { name: string; email: string; password: string }[];
 };

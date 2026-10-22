@@ -3,7 +3,13 @@
 
 export type EntityKey = "teacher" | "student" | "group" | "discipline" | "class" | "deanery" | "department";
 
-export type FieldType = "text" | "number" | "date" | "time" | "select";
+export type FieldType = "text" | "number" | "date" | "time" | "select" | "enum";
+
+/** Статичный вариант для type: "enum" и фильтров-переключателей. */
+export interface EnumOption {
+  value: string;
+  label: string;
+}
 
 export interface FieldConfig {
   name: string;
@@ -12,12 +18,16 @@ export interface FieldConfig {
   required?: boolean;
   /** Для type: "select" — сущность, из которой берутся варианты */
   refEntity?: EntityKey;
+  /** Для type: "enum" — статичный набор значений (колонка с CHECK в БД) */
+  options?: EnumOption[];
 }
 
 export interface FilterConfig {
   name: string;
   label: string;
-  refEntity: EntityKey;
+  refEntity?: EntityKey;
+  /** фильтр по перечислению вместо связи */
+  options?: EnumOption[];
 }
 
 export interface EntityConfig {
@@ -77,8 +87,27 @@ export const ENTITIES: Record<EntityKey, EntityConfig> = {
         refEntity: "group",
       },
       { name: "phone", label: "Телефон", type: "text" },
+      {
+        name: "status",
+        label: "Статус",
+        type: "enum",
+        options: [
+          { value: "active", label: "Учится" },
+          { value: "archived", label: "В архиве" },
+        ],
+      },
     ],
-    filters: [{ name: "group_id", label: "Группа", refEntity: "group" }],
+    filters: [
+      { name: "group_id", label: "Группа", refEntity: "group" },
+      {
+        name: "status",
+        label: "Статус",
+        options: [
+          { value: "active", label: "Учится" },
+          { value: "archived", label: "В архиве" },
+        ],
+      },
+    ],
   },
   group: {
     key: "group",
@@ -95,6 +124,25 @@ export const ENTITIES: Record<EntityKey, EntityConfig> = {
         label: "Куратор",
         type: "select",
         refEntity: "teacher",
+      },
+      {
+        name: "status",
+        label: "Статус",
+        type: "enum",
+        options: [
+          { value: "active", label: "Действует" },
+          { value: "graduated", label: "Выпущена" },
+        ],
+      },
+    ],
+    filters: [
+      {
+        name: "status",
+        label: "Статус",
+        options: [
+          { value: "active", label: "Действует" },
+          { value: "graduated", label: "Выпущена" },
+        ],
       },
     ],
   },
@@ -185,7 +233,11 @@ export function buildWhere(cfg: EntityConfig, params: ListParams): BoolExp {
   }
 
   for (const [name, value] of Object.entries(params.filters ?? {})) {
-    if (value) clauses.push({ [name]: { _eq: Number(value) } });
+    if (!value) continue;
+    // enum-фильтры сравниваются строкой (значения с CHECK в БД),
+    // остальные — числовыми ключами связей
+    const isEnum = cfg.filters?.some((f) => f.name === name && f.options);
+    clauses.push({ [name]: { _eq: isEnum ? value : Number(value) } });
   }
 
   if (clauses.length === 0) return {};
@@ -273,7 +325,11 @@ export function buildStatsQuery(): string {
 /** Мутация создания. Для userLinked — атомарная вставка user + профиль (nested insert). */
 export function buildCreateMutation(cfg: EntityConfig): {
   query: string;
-  buildVariables: (data: Record<string, string>, passwordHash?: string | null) => Record<string, unknown>;
+  buildVariables: (
+    data: Record<string, string>,
+    passwordHash?: string | null,
+    passwordTemporary?: boolean,
+  ) => Record<string, unknown>;
 } {
   const fieldVars = cfg.fields
     .map((f) => `$${f.name}: ${gqlType(f)}`)
@@ -288,23 +344,24 @@ export function buildCreateMutation(cfg: EntityConfig): {
     // nested-insert работает только на FK-based relationships, причём
     // Constellation 0.7.1 его не поддерживает вовсе — такие запросы
     // маршрутизируются через Hasura (см. route.ts).
-    // password_hash nullable: у нового преподавателя пароля нет, он задаёт его
-    // сам в профиле после первого входа по ключу (решение владельца 2026-10-19;
-    // одноразовые коды первого входа удалены, миграция 1793696000000_drop_login_code).
+    // Временный пароль при создании (решение владельца 2026-10-21): сервер
+    // генерирует пароль, показывает один раз и ставит password_temporary —
+    // при первом входе система потребует задать свой пароль модальным окном.
     const query = `
-mutation Create($email: String!, $passwordHash: String${fieldVars ? ", " + fieldVars : ""}) {
+mutation Create($email: String!, $passwordHash: String!, $passwordTemporary: Boolean${fieldVars ? ", " + fieldVars : ""}) {
   insert_${cfg.table}(objects: [{
     ${profileObject},
-    user: { data: { email: $email, password_hash: $passwordHash, role: "${cfg.userLinked.role}" } }
+    user: { data: { email: $email, password_hash: $passwordHash, password_temporary: $passwordTemporary, role: "${cfg.userLinked.role}" } }
   }]) {
     returning { id }
   }
 }`;
     return {
       query,
-      buildVariables: (data, passwordHash) => ({
+      buildVariables: (data, passwordHash, passwordTemporary = false) => ({
         email: data.email,
         passwordHash,
+        passwordTemporary,
         ...pickFieldValues(cfg, data),
       }),
     };

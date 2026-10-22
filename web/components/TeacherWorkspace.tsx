@@ -1023,6 +1023,8 @@ export function StudentsTab() {
   const [detailBusy, setDetailBusy] = useState(false);
   // период пропусков «с … по …»: фильтрует и страницу, и выгрузку
   const [range, setRange] = useState<AbsencesRangeValue>({});
+  // по умолчанию выпущенные группы и студенты в архиве скрыты
+  const [includeArchived, setIncludeArchived] = useState(false);
 
   useEffect(() => {
     setOverview(null);
@@ -1030,11 +1032,12 @@ export function StudentsTab() {
       action: "groups_overview",
       date_from: range.from ?? null,
       date_to: range.to ?? null,
+      include_archived: includeArchived,
     }).then((r) => {
       if (r.errors) toast({ message: r.errors.map((e) => e.message).join("; "), state: "error" });
       else if (r.data) setOverview(r.data);
     });
-  }, [range.from, range.to]);
+  }, [range.from, range.to, includeArchived]);
 
   // Детализация по студенту: все пропуски по всем предметам (P2.2) —
   // предмет, дата и время занятия, аудитория, преподаватель.
@@ -1098,6 +1101,7 @@ export function StudentsTab() {
               onlyWithAbsences={absenceFilter === "with"}
               dateFrom={range.from}
               dateTo={range.to}
+              includeArchived={includeArchived}
             />
             <PrintButton label="Печать ведомости" />
           </div>
@@ -1184,6 +1188,18 @@ export function StudentsTab() {
             {f.label} · {f.count}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => setIncludeArchived((v) => !v)}
+          aria-pressed={includeArchived}
+          className={`rounded-full border px-3 py-1 text-sm transition-colors ${
+            includeArchived
+              ? "border-foreground/30 bg-muted text-foreground"
+              : "text-muted-foreground hover:bg-accent hover:text-foreground"
+          }`}
+        >
+          {includeArchived ? "Включая выпущенные и архив" : "Только активные"}
+        </button>
       </div>
 
       {/* На бумаге ведомость всегда таблицей — карточки на экране для этого не годятся */}
@@ -1197,6 +1213,7 @@ export function StudentsTab() {
           {range.from || range.to
             ? ` · период: с ${range.from ?? "начала"} по ${range.to ?? "сегодня"}`
             : ""}
+          {includeArchived ? " · включая выпущенные группы и архив" : ""}
         </div>
       </div>
 
@@ -1344,7 +1361,8 @@ export function StudentsTab() {
 interface CuratorGroup {
   id: number;
   name: string;
-  students: { id: number; name: string; phone: string }[];
+  status: "active" | "graduated";
+  students: { id: number; name: string; phone: string; status: "active" | "archived" }[];
 }
 
 export function CuratorTab({ teacherId: ownId, canPick = false }: { teacherId: number; canPick?: boolean }) {
@@ -1428,6 +1446,30 @@ export function CuratorTab({ teacherId: ownId, canPick = false }: { teacherId: n
       return;
     }
     toast({ message: "Студент удалён", state: "success" });
+    load();
+  };
+
+  // Архив вместо удаления: студент с отметками посещаемости остаётся в базе,
+  // но исчезает из отчётов; «Вернуть» возвращает в активный состав.
+  const toggleArchived = async (s: CuratorGroup["students"][number]) => {
+    const archived = s.status === "archived";
+    const res = await tapi({
+      action: "curator_update_student",
+      teacher_id: Number(teacherId),
+      student_id: s.id,
+      name: s.name,
+      phone: s.phone ?? "",
+      status: archived ? "active" : "archived",
+    });
+    if (res.errors) {
+      toast({
+        message: archived ? "Не удалось вернуть студента" : "Не удалось убрать в архив",
+        state: "error",
+        description: res.errors?.map((e) => e.message).join("; "),
+      });
+      return;
+    }
+    toast({ message: archived ? "Студент вернулся в состав" : "Студент перемещён в архив", state: "success" });
     load();
   };
 
@@ -1550,7 +1592,12 @@ export function CuratorTab({ teacherId: ownId, canPick = false }: { teacherId: n
                         <div className="text-xs text-muted-foreground">телефон не указан</div>
                       )}
                     </div>
-                    <div className="flex gap-1.5">
+                    <div className="flex items-center gap-1.5">
+                      {s.status === "archived" && (
+                        <Badge variant="outline" title="Студент в архиве: скрыт из отчётов, отметки сохранены">
+                          в архиве
+                        </Badge>
+                      )}
                       <Button
                         type="button"
                         size="sm"
@@ -1559,6 +1606,15 @@ export function CuratorTab({ teacherId: ownId, canPick = false }: { teacherId: n
                         onClick={() => setEditing({ id: s.id, name: s.name, phone: s.phone ?? "" })}
                       >
                         Изменить
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="text-xs"
+                        onClick={() => void toggleArchived(s)}
+                      >
+                        {s.status === "archived" ? "Вернуть" : "В архив"}
                       </Button>
                       <Button
                         type="button"

@@ -39,6 +39,7 @@ export async function POST(req: NextRequest) {
       studentId,
       actorEmail: session.email,
       range: parseAbsencesRange(body.date_from, body.date_to),
+      includeArchived: Boolean(body.include_archived),
     });
 
     const stem = reportFileName(kind, kind === "student" ? table.title.replace(/^Пропуски — /, "") : undefined);

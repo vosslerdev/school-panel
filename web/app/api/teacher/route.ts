@@ -211,6 +211,7 @@ export async function POST(req: NextRequest) {
       case "groups_overview": {
         const overview = await getGroupsOverview(
           parseAbsencesRange(body.date_from, body.date_to),
+          { includeArchived: Boolean(body.include_archived) },
           run,
         );
         return NextResponse.json({ data: overview });
@@ -260,12 +261,14 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ data: res });
       }
       case "curator_update_student": {
+        const status = body.status === "active" || body.status === "archived" ? body.status : undefined;
         await curatorUpdateStudent(
           teacherId,
           Number(body.student_id),
           String(body.name ?? ""),
           String(body.phone ?? ""),
           run,
+          status,
         );
         return NextResponse.json({ data: { ok: true } });
       }

@@ -55,7 +55,7 @@ interface GqlError {
 interface ApiResponse<T> {
   data?: T;
   errors?: GqlError[];
-  generatedKey?: string;
+  generatedPassword?: string;
 }
 
 async function api<T>(entity: string, payload: Record<string, unknown>): Promise<ApiResponse<T>> {
@@ -89,7 +89,7 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<FormValues>({});
   const [formError, setFormError] = useState("");
-  const [issued, setIssued] = useState<{ email: string; key: string; teacher: string } | null>(null);
+  const [issued, setIssued] = useState<{ email: string; password: string; teacher: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
   const [options, setOptions] = useState<Record<string, Option[]>>({});
@@ -130,7 +130,7 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
   useEffect(() => {
     const refs = new Set<EntityKey>();
     for (const f of cfg.fields) if (f.refEntity) refs.add(f.refEntity);
-    for (const f of cfg.filters ?? []) refs.add(f.refEntity);
+    for (const f of cfg.filters ?? []) if (f.refEntity) refs.add(f.refEntity);
     refs.forEach((ref) => void loadOptions(ref));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entity]);
@@ -141,7 +141,12 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
     setEditing(null);
     setCreating(true);
     setFormError("");
-    setForm({});
+    // enum-поля получают первый вариант сразу: NOT NULL колонки не принимают пустую строку
+    const defaults: FormValues = {};
+    for (const f of cfg.fields) {
+      if (f.type === "enum") defaults[f.name] = f.options?.[0]?.value ?? "";
+    }
+    setForm(defaults);
   };
 
   const openEdit = (row: Row) => {
@@ -193,18 +198,18 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
     const payload = creating
       ? { action: "create", data }
       : { action: "update", id: editing!.id, data: form };
-    const res = await api<{ generatedKey?: string }>(entity, payload);
+    const res = await api<{ generatedPassword?: string }>(entity, payload);
     setSaving(false);
     if (res.errors) {
       setFormError(res.errors.map((e) => e.message).join("; "));
       return;
     }
 
-    // Ключ входа показывается один раз: админ передаёт его преподавателю,
-    // тот входит по ключу и сам задаёт себе пароль в профиле.
-    if (creating && cfg.userLinked && res.generatedKey) {
+    // Временный пароль показывается один раз: преподаватель входит с ним
+    // и сразу задает свой пароль (обязательное окно после входа).
+    if (creating && cfg.userLinked && res.generatedPassword) {
       setIssued({
-        key: res.generatedKey,
+        password: res.generatedPassword,
         email: String(form.email ?? ""),
         teacher: String(form.name ?? ""),
       });
@@ -231,6 +236,10 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
 
   const cellValue = useCallback(
     (f: FieldConfig, row: Row): string => {
+      if (f.type === "enum") {
+        const v = String(row[f.name] ?? "");
+        return f.options?.find((o) => o.value === v)?.label ?? "—";
+      }
       if (f.type === "select") {
         const v = row[relName(f)];
         if (!v || typeof v !== "object") return "—";
@@ -301,16 +310,22 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ALL}>все</SelectItem>
-                  {optionsFor({
-                    name: flt.name,
-                    label: flt.label,
-                    type: "select",
-                    refEntity: flt.refEntity,
-                  }).map((o) => (
-                    <SelectItem key={o.id} value={String(o.id)}>
+                  {(flt.options ?? []).map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
                       {o.label}
                     </SelectItem>
                   ))}
+                  {!flt.options &&
+                    optionsFor({
+                      name: flt.name,
+                      label: flt.label,
+                      type: "select",
+                      ...(flt.refEntity ? { refEntity: flt.refEntity } : {}),
+                    }).map((o) => (
+                      <SelectItem key={o.id} value={String(o.id)}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
                 </SelectContent>
               </Select>
             </div>
@@ -517,7 +532,23 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
                     {f.label}
                     {f.required && <span className="text-destructive"> *</span>}
                   </Label>
-                  {f.type === "select" ? (
+                  {f.type === "enum" ? (
+                    <Select
+                      value={form[f.name] || f.options?.[0]?.value || ""}
+                      onValueChange={(v) => setForm((p) => ({ ...p, [f.name]: v }))}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(f.options ?? []).map((o) => (
+                          <SelectItem key={o.value} value={o.value}>
+                            {o.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : f.type === "select" ? (
                     <Select
                       value={form[f.name] && form[f.name] !== NONE ? form[f.name] : NONE}
                       onValueChange={(v) => setForm((p) => ({ ...p, [f.name]: v }))}
@@ -566,24 +597,25 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
           <DialogHeader>
             <DialogTitle>Учётная запись создана</DialogTitle>
             <DialogDescription>
-              Передайте преподавателю ключ входа — он показывается один раз и действует 30 дней.
+              Передайте преподавателю логин и временный пароль — они показываются один раз.
+              После входа преподаватель сразу задаст свой пароль.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
             <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3">
               <div className="text-xs text-muted-foreground">логин (email)</div>
               <div className="text-sm font-medium">{issued?.email}</div>
-              <div className="mt-2 text-xs text-muted-foreground">ключ входа</div>
-              <div className="font-mono text-base tracking-wider break-all">{issued?.key}</div>
+              <div className="mt-2 text-xs text-muted-foreground">временный пароль</div>
+              <div className="font-mono text-base tracking-wider break-all">{issued?.password}</div>
             </div>
             <div className="flex gap-2">
               <Button
                 type="button"
                 onClick={() => {
                   void navigator.clipboard.writeText(
-                    `Логин: ${String(issued?.email)}\nКлюч входа: ${String(issued?.key)}`,
+                    `Логин: ${String(issued?.email)}\nВременный пароль: ${String(issued?.password)}`,
                   );
-                  toast({ message: "Логин и ключ скопированы", state: "success" });
+                  toast({ message: "Логин и пароль скопированы", state: "success" });
                 }}
               >
                 <Copy className="size-4" />

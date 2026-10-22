@@ -96,13 +96,14 @@ export async function summaryReport(
 
 /** Ведомость по всем группам: студент · группа · пропусков. */
 export async function studentsReport(
-  opts: { onlyWithAbsences?: boolean; actorEmail: string; range?: AbsencesRange },
+  opts: { onlyWithAbsences?: boolean; actorEmail: string; range?: AbsencesRange; includeArchived?: boolean },
   run: Runner = gql,
 ): Promise<ReportTable> {
-  const overview = await getGroupsOverview(opts.range ?? {}, run);
+  const overview = await getGroupsOverview(opts.range ?? {}, { includeArchived: opts.includeArchived }, run);
   const period = opts.range?.from || opts.range?.to
     ? `Период: с ${opts.range.from ?? "начала"} по ${opts.range.to ?? "сегодня"} · `
     : "";
+  const archive = opts.includeArchived ? "включая выпущенные группы и архив · " : "";
   const rows = overview.groups
     .flatMap((g) =>
       g.students.map((s) => ({
@@ -110,6 +111,8 @@ export async function studentsReport(
         group: g.name,
         year: g.year,
         absences: overview.absences[s.id] ?? 0,
+        status:
+          s.status === "archived" ? "в архиве" : g.status === "graduated" ? "группа выпущена" : "учится",
       })),
     )
     .filter((r) => (opts.onlyWithAbsences ? r.absences > 0 : true))
@@ -121,15 +124,16 @@ export async function studentsReport(
     title: opts.onlyWithAbsences
       ? "Ведомость пропусков — только студенты с пропусками"
       : "Ведомость пропусков по всем группам",
-    subtitle: `${period}Сформировано ${formattedToday()} · ${opts.actorEmail}`,
+    subtitle: `${period}${archive}Сформировано ${formattedToday()} · ${opts.actorEmail}`,
     columns: [
       { title: "Студент", width: 36 },
       { title: "Группа", width: 18 },
       { title: "Год набора", width: 12, numeric: true },
+      { title: "Статус", width: 16 },
       { title: "Пропусков", width: 12, numeric: true },
     ],
-    rows: rows.map((r) => [r.name, r.group, r.year, r.absences]),
-    total: ["Итого", "", "", total],
+    rows: rows.map((r) => [r.name, r.group, r.year, r.status, r.absences]),
+    total: ["Итого", "", "", "", total],
   };
 }
 
@@ -164,12 +168,12 @@ export async function studentReport(
 
 export function buildReport(
   kind: ReportKind,
-  input: { groupId?: number | null; onlyWithAbsences?: boolean; studentId?: number; actorEmail: string; range?: AbsencesRange },
+  input: { groupId?: number | null; onlyWithAbsences?: boolean; studentId?: number; actorEmail: string; range?: AbsencesRange; includeArchived?: boolean },
   run?: Runner,
 ): Promise<ReportTable> {
   if (kind === "summary") return summaryReport({ groupId: input.groupId, actorEmail: input.actorEmail }, run);
   if (kind === "students") {
-    return studentsReport({ onlyWithAbsences: input.onlyWithAbsences, actorEmail: input.actorEmail, range: input.range }, run);
+    return studentsReport({ onlyWithAbsences: input.onlyWithAbsences, actorEmail: input.actorEmail, range: input.range, includeArchived: input.includeArchived }, run);
   }
   if (!input.studentId || !Number.isFinite(input.studentId)) throw new Error("Студент не выбран");
   return studentReport(input.studentId, { actorEmail: input.actorEmail }, run);

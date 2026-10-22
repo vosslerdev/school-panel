@@ -160,9 +160,12 @@ export async function POST(req: NextRequest) {
       newPassword = generateTemporaryPassword();
     }
 
+    // Пароль, выданный вне экрана входа, считается временным: при следующем
+    // входе пользователя встретит обязательное окно смены пароля
+    // (password_temporary снимает /api/auth/change-password).
     const res = await gqlAdmin<{ update_app_user: { returning: { id: number }[] } }>(
       `mutation P($id: Int!, $hash: String!) {
-  update_app_user(where: { id: { _eq: $id } }, _set: { password_hash: $hash }) {
+  update_app_user(where: { id: { _eq: $id } }, _set: { password_hash: $hash, password_temporary: true }) {
     returning { id }
   }
 }`,

@@ -20,7 +20,7 @@ const ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
 const FIND_USER = `
 query ById($id: Int!) {
   app_user(where: { id: { _eq: $id } }, limit: 1) {
-    id email role password_hash
+    id email role password_hash password_temporary
     teacher { name }
   }
 }`;
@@ -29,8 +29,11 @@ interface UserRow {
   id: number;
   email: string;
   role: string;
-  /** NULL у преподавателя, который вошёл по ключу и ещё не задал пароль */
+  /** NULL у преподавателя, который ещё не задал пароль вовсе */
   password_hash: string | null;
+  /** пароль выдан вне экрана входа (при создании или сбросе админом) —
+   *  текущий пароль для смены не требуется */
+  password_temporary: boolean;
   teacher: { name: string } | null;
 }
 
@@ -79,8 +82,9 @@ export async function POST(req: NextRequest) {
       { status: 404 },
     );
   }
-  // Пароль ещё не задан (первый вход по ключу): поле текущего пароля не нужно.
-  if (row.password_hash) {
+  // Текущий пароль не требуется, пока он временный (выдан при создании или
+  // сбросе) либо ещё не задан вовсе: сессия получена только что этим паролем.
+  if (row.password_hash && !row.password_temporary) {
     if (!currentPassword || !verifyPassword(currentPassword, row.password_hash)) {
       noteFailure(attemptKey, ATTEMPT_WINDOW_MS);
       return NextResponse.json(
@@ -99,7 +103,7 @@ export async function POST(req: NextRequest) {
 
   await gqlAdmin(
     `mutation SetHash($id: Int!, $hash: String!) {
-      update_app_user(where: { id: { _eq: $id } }, _set: { password_hash: $hash }) {
+      update_app_user(where: { id: { _eq: $id } }, _set: { password_hash: $hash, password_temporary: false }) {
         returning { id }
       }
     }`,

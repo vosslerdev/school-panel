@@ -1,7 +1,7 @@
 import "server-only";
 
 import { gqlAdmin } from "@/lib/graphql";
-import { issueAccessKey } from "@/lib/access-keys";
+import { generateTemporaryPassword, hashPassword } from "@/lib/password";
 import { prepareEmail } from "@/lib/validation";
 import { guessYear, norm, normTime, suggestEmails, teacherMatches } from "@/lib/import-teachers";
 import type { ParsedClass } from "@/lib/import-schedule";
@@ -125,7 +125,7 @@ export interface ApplyResult {
   duplicates: number;
   blocked: { date: string; group: string; reason: string }[];
   /** показывается один раз: email + ключ входа новых преподавателей */
-  credentials: { name: string; email: string; key: string }[];
+  credentials: { name: string; email: string; password: string }[];
 }
 
 export async function applyImport({ classes, createTeachers }: ApplyInput): Promise<ApplyResult> {
@@ -166,19 +166,20 @@ export async function applyImport({ classes, createTeachers }: ApplyInput): Prom
     }
     taken.add(prepared.email);
 
-    // Учётная запись создаётся без пароля: преподаватель входит по ключу
-    // входа и сам задаёт пароль в профиле (решение владельца 2026-10-19).
+    // Временный пароль (решение владельца 2026-10-21): преподаватель входит
+    // по нему и сразу задаёт свой — модальное окно смены пароля.
+    const temporaryPassword = generateTemporaryPassword();
     const res = await gqlAdmin<{ items: { returning: { id: number; name: string }[] } }>(
-      `mutation T($name: String!, $email: String!) {
+      `mutation T($name: String!, $email: String!, $hash: String!) {
   items: insert_teacher(objects: [{
     name: $name,
     position: "Преподаватель",
     academic_degree: "",
     academic_title: "",
-    user: { data: { email: $email, password_hash: null, role: "TEACHER" } }
+    user: { data: { email: $email, password_hash: $hash, password_temporary: true, role: "TEACHER" } }
   }]) { returning { id name } }
 }`,
-      { name, email: prepared.email },
+      { name, email: prepared.email, hash: hashPassword(temporaryPassword) },
     );
     const row = res.data?.items.returning[0];
     if (res.errors || !row) {
@@ -188,9 +189,8 @@ export async function applyImport({ classes, createTeachers }: ApplyInput): Prom
       );
       continue;
     }
-    const issued = await issueAccessKey(row.id, null);
-    // ключ собирается по ходу цикла: показывается один раз в отчёте импорта
-    credentials.push({ name: row.name, email: prepared.email, key: issued.key });
+    // Пароль собирается по ходу цикла: показывается один раз в отчёте импорта
+    credentials.push({ name: row.name, email: prepared.email, password: temporaryPassword });
     teacherOutcome.set(norm(name), row);
     teachers.push(row);
     created_teachers++;

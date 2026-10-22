@@ -20,8 +20,8 @@ import {
 import { prepareEmail, validateEntityData } from "@/lib/validation";
 
 import { sessionActor, writeAudit } from "@/lib/audit";
-import { issueAccessKey } from "@/lib/access-keys";
 import { gql, gqlAdmin } from "@/lib/graphql";
+import { generateTemporaryPassword, hashPassword } from "@/lib/password";
 import { getSession } from "@/lib/session";
 
 interface RouteParams {
@@ -126,18 +126,19 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
           const prepared = prepareEmail(data.email ?? "");
           if ("error" in prepared) problems.push(prepared.error);
           else email = prepared.email;
-          // Учётная запись создаётся без пароля: вход — по ключу, который
-          // выдаётся сервером ниже и возвращается один раз (решение владельца
-          // 2026-10-19, коды первого входа удалены).
+          // Учетной записи сразу назначается временный пароль (решение
+          // владельца 2026-10-21): сервер генерирует его ниже и возвращает
+          // один раз; после первого входа преподаватель обязан задать свой.
         }
         if (problems.length > 0) return badRequest(problems);
 
         const normalized = cfg.userLinked ? { ...data, email } : data;
         const { query, buildVariables } = buildCreateMutation(cfg);
-        // У нового преподавателя пароля нет: password_hash остаётся NULL,
-        // пока он не задаст его сам в профиле после первого входа по ключу.
+        // Временный пароль генерируется здесь и возвращается администратору
+        // один раз; в БД уходит только scrypt-хеш и флаг password_temporary.
+        const temporaryPassword = cfg.userLinked ? generateTemporaryPassword() : "";
         const variables = cfg.userLinked
-          ? buildVariables(normalized, null)
+          ? buildVariables(normalized, hashPassword(temporaryPassword), true)
           : buildVariables(normalized);
         const res = await gql<{ insert_teacher?: { returning: { id: number }[] }; insert_student?: { returning: { id: number }[] } }>(
           query,
@@ -155,18 +156,17 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
           summary: `Создание: ${cfg.title.toLowerCase()} ${normalized[cfg.labelField] ?? ""}`.trim(),
         });
 
-        let generatedKey: string | undefined;
+        let generatedPassword: string | undefined;
         if (cfg.userLinked && createdId !== null) {
-          const issued = await issueAccessKey(createdId, session.id);
-          generatedKey = issued.key;
+          generatedPassword = temporaryPassword;
           await writeAudit(sessionActor(session), {
-            action: "key_issue",
+            action: "password_reset",
             entity: "teacher",
             entityId: createdId,
-            summary: "Выдан ключ входа преподавателю",
+            summary: "Выдан временный пароль преподавателю",
           });
         }
-        return NextResponse.json({ ok: true, data: res.data, generatedKey });
+        return NextResponse.json({ ok: true, data: res.data, generatedPassword });
       }
 
       case "update": {
