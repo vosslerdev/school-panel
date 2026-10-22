@@ -7,7 +7,7 @@ import {
   type Layout,
   type ResponsiveLayouts,
 } from "react-grid-layout"
-import { Grip, RotateCcw } from "lucide-react"
+import { Grip, Pencil, RotateCcw } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "cn"
@@ -24,11 +24,16 @@ export interface DashboardWidget {
 
 type Breakpoint = "lg" | "md"
 
+// Ширина, ниже которой дашборд — статичная стопка без перестановки:
+// тянуть и ресайзить модули на телефоне неудобно и ломает вёрстку.
+const MOBILE_MAX_WIDTH = 768
+
 /**
- * Сетка дашборда: модули перетаскиваются (за «шляпку» сверху карточки),
- * меняют размер мышью за угол, раскладка сохраняется в localStorage браузера
- * и восстанавливается при следующем входе. Кнопка «Сбросить раскладку»
- * возвращает исходную.
+ * Сетка дашборда. На десктопе модули перетаскиваются и меняют размер, но
+ * только в режиме правки — включается кнопкой «Изменить раскладку».
+ * Раскладка хранится в localStorage браузера. На мобильной ширине виджеты
+ * показываются статичной стопкой: возможность адаптировать их у
+ * пользователя отсутствует.
  */
 export function DashboardGrid({
   storageKey,
@@ -41,19 +46,28 @@ export function DashboardGrid({
 }) {
   const { width, containerRef, mounted } = useContainerWidth()
   const storageFull = `dash:${storageKey}`
-  const [layouts, setLayouts] = React.useState<ResponsiveLayouts<Breakpoint>>(() => {
+  // Инициализатор состояния выполняется и на сервере, и при гидрации: читать
+  // localStorage здесь нельзя — расхождение с серверной разметкой ломает
+  // гидрацию (модули наложатся друг на друга). Сохранённая раскладка
+  // подставляется после монтирования, до отрисовки сетки.
+  const [layouts, setLayouts] = React.useState<ResponsiveLayouts<Breakpoint>>(defaultLayouts)
+  const [restored, setRestored] = React.useState(false)
+  const [editMode, setEditMode] = React.useState(false)
+  const breakpoint: Breakpoint = width >= 1024 ? "lg" : "md"
+  const isMobile = width > 0 && width < MOBILE_MAX_WIDTH
+
+  React.useEffect(() => {
     try {
       const raw = window.localStorage.getItem(storageFull)
       if (raw) {
         const parsed = JSON.parse(raw) as ResponsiveLayouts<Breakpoint>
-        if (Array.isArray(parsed.lg) && parsed.lg.length > 0) return parsed
+        if (Array.isArray(parsed.lg) && parsed.lg.length > 0) setLayouts(parsed)
       }
     } catch {
       // нет доступа к localStorage — работаем с раскладкой по умолчанию
     }
-    return defaultLayouts
-  })
-  const breakpoint: Breakpoint = width >= 1024 ? "lg" : "md"
+    setRestored(true)
+  }, [storageFull])
 
   const handleLayoutChange = React.useCallback(
     (layout: Layout) => {
@@ -79,18 +93,55 @@ export function DashboardGrid({
     setLayouts(defaultLayouts)
   }
 
+  const frameClass =
+    "h-full min-h-0 overflow-auto [&>*]:h-full [&>*]:border-0 [&>*]:shadow-none [&>*]:ring-0"
+
+  // --- мобильная версия: статичная стопка без перестановки ---
+  if (isMobile) {
+    return (
+      <div ref={containerRef}>
+        <div className="grid gap-3">
+          {widgets.map((w) => (
+            <div
+              key={w.key}
+              className="overflow-hidden rounded-xl border border-border bg-card shadow-sm"
+            >
+              {w.node}
+            </div>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div ref={containerRef}>
       <div className="mb-1 flex items-center justify-end gap-2">
-        <span className="text-muted-foreground text-xs">
-          Перетаскивайте модули за верхнюю шляпку, меняйте размер за угол
+        <span
+          className={cn(
+            "text-xs transition-opacity",
+            editMode ? "text-foreground" : "text-muted-foreground opacity-0"
+          )}
+        >
+          Тяните модули за пилюлю сверху, размер — за угол
         </span>
-        <Button type="button" variant="ghost" size="sm" onClick={reset}>
-          <RotateCcw data-icon="inline-start" />
-          Сбросить раскладку
+        {editMode && (
+          <Button type="button" variant="ghost" size="sm" onClick={reset}>
+            <RotateCcw data-icon="inline-start" />
+            Сбросить
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant={editMode ? "default" : "outline"}
+          size="sm"
+          onClick={() => setEditMode((v) => !v)}
+        >
+          <Pencil data-icon="inline-start" />
+          {editMode ? "Готово" : "Изменить раскладку"}
         </Button>
       </div>
-      {mounted && width > 0 ? (
+      {mounted && width > 0 && restored ? (
         <ResponsiveGridLayout
           width={width}
           breakpoint={breakpoint}
@@ -99,7 +150,14 @@ export function DashboardGrid({
           layouts={layouts}
           rowHeight={26}
           margin={[12, 12]}
-          dragConfig={{ handle: ".widget-drag" }}
+          dragConfig={{ enabled: editMode, handle: ".widget-drag" }}
+          resizeConfig={{
+            enabled: editMode,
+            handles: editMode ? ["se"] : [],
+            handleComponent: (axis, ref) => (
+              <span ref={ref} className="widget-resize-handle" data-axis={axis} aria-hidden />
+            ),
+          }}
           onLayoutChange={handleLayoutChange}
         >
           {widgets.map((w) => (
@@ -107,18 +165,22 @@ export function DashboardGrid({
               key={w.key}
               className="group/panel relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm"
             >
-              {/* шляпка внутри карточки: перекрывает шапку, но не соседей */}
-              {/* хендл — только пилюля по центру верхней кромки: остальная
-                  шапка остаётся кликабельной (кнопки, заголовок) */}
-              <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex h-3 justify-center opacity-0 transition-opacity group-hover/panel:opacity-100">
-                <div
-                  className="widget-drag pointer-events-auto flex cursor-grab items-center rounded-b-md border border-t-0 bg-muted/90 px-1.5 py-0.5 text-muted-foreground active:cursor-grabbing"
-                  title="Перетащите, чтобы переставить"
-                >
-                  <Grip className="size-3" />
+              {/* пилюля-хендл видна только в режиме правки и по центру верхней
+                  кромки: кнопки и заголовок карточки остаются кликабельными */}
+              {editMode && (
+                <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex h-3 justify-center opacity-70 transition-opacity">
+                  <div className="widget-drag pointer-events-auto flex cursor-grab items-center rounded-b-md border border-t-0 bg-muted/90 px-1.5 py-0.5 text-muted-foreground active:cursor-grabbing">
+                    <Grip className="size-3" />
+                  </div>
                 </div>
-              </div>
-              <div className="h-full min-h-0 overflow-auto [&>*]:h-full [&>*]:border-0 [&>*]:shadow-none [&>*]:ring-0">
+              )}
+              <div
+                className={cn(
+                  "min-h-0 flex-1",
+                  // в режиме правки контент не скроллится: размер ячейки видно честно
+                  editMode ? "overflow-hidden" : frameClass
+                )}
+              >
                 {w.node}
               </div>
             </div>
@@ -130,6 +192,3 @@ export function DashboardGrid({
 }
 
 export type { Layout }
-export function widgetClassNames(extra?: string): string {
-  return cn("h-full", extra)
-}

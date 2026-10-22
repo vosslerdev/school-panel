@@ -353,3 +353,52 @@ input[data-typing-input]:autofill {
     -webkit-box-shadow: 0 0 0 1000px #fff inset;
     caret-color: #1f7ed4;
 }
+
+/* Плавность сетки дашборда (react-grid-layout): в покое модуль скользит при
+   перетаскивании и мягко меняет размер; во время активного жеста переходы
+   отключаются, чтобы карточка не отставала от курсора (иначе — дёрганье). */
+.react-grid-layout .react-grid-item {
+    transition:
+        transform 220ms cubic-bezier(0.2, 0, 0, 1),
+        width 180ms cubic-bezier(0.2, 0, 0, 1),
+        height 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.react-grid-layout .react-grid-item.react-draggable-dragging {
+    transition: none;
+}
+
+.react-grid-layout .react-grid-item.resizing {
+    transition:
+        width 120ms ease-out,
+        height 120ms ease-out;
+}
+
+/* Подложка-«призрак» под перемещаемым/растягиваемым модулем. */
+.react-grid-placeholder {
+    border-radius: 12px;
+    background: color-mix(in oklab, var(--primary) 18%, transparent);
+}
+
+.react-grid-placeholder.placeholder-resizing {
+    background: color-mix(in oklab, var(--primary) 30%, transparent);
+}
+
+/* Уголок изменения размера модуля дашборда: виден при наведении на карточку. */
+.widget-resize-handle {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    width: 12px;
+    height: 12px;
+    cursor: nwse-resize;
+    opacity: 0;
+    transition: opacity 150ms ease;
+    border-right: 2px solid color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+    border-bottom: 2px solid color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+    border-bottom-right-radius: 8px;
+}
+
+.react-grid-item:hover .widget-resize-handle {
+    opacity: 1;
+}

@@ -208,6 +208,16 @@ function ScheduleCalendarLoaded({
   const [lateOpen, setLateOpen] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  // недельная сетка Schedule-X не рассчитана на телефон: на узких экранах
+  // показываем компактный список пар по дням
+  const [compactMode, setCompactMode] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 767px)");
+    const update = () => setCompactMode(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
   const [disciplines, setDisciplines] = useState<{ id: number; label: string }[]>([]);
   const [form, setForm] = useState({ discipline_id: "", date: new Date().toISOString().slice(0, 10), time_start: "09:00", time_end: "10:30", room: "", pair_teacher_id: "", substitution_reason: "" });
   // преподаватели для замены (болезнь, отпуск и т.п.) и диалог редактирования пары
@@ -255,6 +265,29 @@ function ScheduleCalendarLoaded({
           );
       });
   }, [teacherId]);
+
+  /** Пары, сгруппированные по дням, — для компактного списка на телефоне. */
+  const compactDays = useMemo(() => {
+    const map = new Map<string, ClassItem[]>();
+    for (const c of classItems) {
+      const list = map.get(c.date) ?? [];
+      list.push(c);
+      map.set(c.date, list);
+    }
+    return [...map.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([date, items]) => ({ date, items }));
+  }, [classItems]);
+
+  /** «ср, 23 октября» — дата из строки БД читаем как локальная. */
+  function dayLabelShort(date: string): string {
+    const [y, m, d] = date.split("-").map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString("ru-RU", {
+      weekday: "short",
+      day: "numeric",
+      month: "long",
+    });
+  }
 
   const createClass = async () => {
     setBusy(true);
@@ -546,6 +579,40 @@ function ScheduleCalendarLoaded({
         </DialogContent>
       </Dialog>
 
+      {compactMode ? (
+        <div className="rounded-xl border border-border bg-background p-3">
+          {compactDays.length === 0 ? (
+            <div className="grid h-40 place-items-center text-sm text-muted-foreground">
+              Пар в расписании нет
+            </div>
+          ) : (
+            <div className="grid gap-3">
+              {compactDays.map((day) => (
+                <div key={day.date} className="grid gap-1.5">
+                  <div className="text-sm font-medium">{dayLabelShort(day.date)}</div>
+                  {day.items.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => void openClass([c.id])}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border/70 px-3 py-2 text-left transition-colors hover:bg-accent/40"
+                    >
+                      <span className="text-sm tabular-nums text-muted-foreground">
+                        {c.time_start.slice(0, 5)}–{c.time_end.slice(0, 5)}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                        {c.discipline.name}
+                        <span className="font-normal text-muted-foreground"> · {c.discipline.group.name}</span>
+                      </span>
+                      {c.room && <span className="text-xs text-muted-foreground">ауд. {c.room}</span>}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
       <div className="rounded-xl border border-border bg-background p-3">
         {classItems.length === 0 ? (
           <div className="grid h-72 place-items-center text-sm text-muted-foreground">
@@ -565,6 +632,7 @@ function ScheduleCalendarLoaded({
           </div>
         )}
       </div>
+      )}
 
       <Dialog open={edit !== null} onOpenChange={(open) => !open && setEdit(null)}>
         <DialogContent className="max-w-md">

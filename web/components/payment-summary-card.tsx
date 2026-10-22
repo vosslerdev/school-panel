@@ -70,8 +70,12 @@ function PaymentSummaryCard({
         <div className="relative pt-1">
           {progressLabel ? (
             <span
-              className="absolute -top-4 text-xs font-medium tabular-nums"
-              style={{ left: `min(calc(${Math.min(100, Math.max(0, progress))}% - 1rem), calc(100% - 2rem))` }}
+              className="absolute -top-4 text-xs font-medium tabular-nums whitespace-nowrap"
+              style={{
+                // правый край подписи прижат к концу заполненной части шкалы
+                left: `min(calc(${Math.min(100, Math.max(0, progress))}% + 0.5rem), calc(100% - 0.5rem))`,
+                transform: "translateX(-100%)",
+              }}
             >
               {progressLabel}
             </span>

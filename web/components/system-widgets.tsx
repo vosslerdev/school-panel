@@ -66,7 +66,7 @@ export function ServicesWidget({ className }: { className?: string }) {
       metricLabel="Здоровье сервисов"
       value={data ? ok : 0}
       progress={data ? Math.round((ok / 3) * 100) : 0}
-      progressLabel={data ? `${ok} из 3 в норме` : "измеряем…"}
+      progressLabel={data ? `${ok}/3 в норме` : "измеряем…"}
       title="Доступность и отклик"
       rows={[
         { label: "Zitadel (SSO)", value: data ? serviceLabel(data.zitadel) : "…" },
@@ -109,7 +109,7 @@ export function ErrorsWidget({ className }: { className?: string }) {
       metricLabel="Сбои и состояние базы"
       value={data ? data.graphqlErrors + (data.postgres?.deadlocks ?? 0) : 0}
       progress={data?.postgres.cacheHitPct ?? 0}
-      progressLabel={data ? `кэш БД ${data.postgres.cacheHitPct}%` : "…"}
+      progressLabel={data ? `кэш ${data.postgres.cacheHitPct}%` : "…"}
       title="Ошибки с последнего старта сервера"
       rows={[
         { label: "Ошибки GraphQL (BFF)", value: data?.graphqlErrors ?? 0 },

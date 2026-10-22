@@ -53,10 +53,10 @@ export function PlanningPanel({
     substitution_reason: "",
   });
   // варианты для замены преподавателя пары (болезнь, отпуск и т.п.)
-  const [pairTeachers, setPairTeachers] = useState<Option[]>([]);
+  const [pairTeachers, setPairTeachers] = useState<{ id: number; name: string }[]>([]);
 
   useEffect(() => {
-    void tapi<{ items: Option[] }>({ action: "teachers_options" }).then((r) => {
+    void tapi<{ items: { id: number; name: string }[] }>({ action: "teachers_options" }).then((r) => {
       if (r.data) setPairTeachers(r.data.items);
     });
   }, []);
@@ -170,10 +170,11 @@ export function PlanningPanel({
 
       <Card>
         <CardContent className="grid gap-4 p-5">
-          {/* flex-wrap вместо фиксированной сетки: при сужении окна поля
-              переносятся на новый ряд целиком, ничего не сжимается и не съезжает */}
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="grid min-w-56 flex-1 gap-1.5">
+          {/* Адаптивная сетка: на телефоне всё в одну колонку, от 420px — по
+              две клетки, от lg — плотный ряд с фиксированными колонками.
+              Кнопка на узких экранах на всю ширину и не разъезжается. */}
+          <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_auto] lg:items-end">
+            <div className="col-span-full grid gap-1.5 lg:col-span-1">
               <Label htmlFor="plan-subject">Предмет и группа</Label>
               <Select
                 value={form.discipline_id}
@@ -191,7 +192,7 @@ export function PlanningPanel({
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid min-w-52 flex-1 gap-1.5">
+            <div className="col-span-full grid gap-1.5 lg:col-span-1">
               <Label htmlFor="plan-teacher">Преподаватель пары</Label>
               <Select
                 value={form.teacher_id || String(current)}
@@ -202,20 +203,20 @@ export function PlanningPanel({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={String(current)}>
-                    {pairTeachers.find((t) => String(t.id) === String(current))?.label ?? `Преподаватель #${current}`}
+                    {pairTeachers.find((t) => String(t.id) === String(current))?.name ?? `Преподаватель #${current}`}
                   </SelectItem>
                   {pairTeachers
                     .filter((t) => String(t.id) !== String(current))
                     .map((t) => (
                       <SelectItem key={t.id} value={String(t.id)}>
-                        {t.label}
+                        {t.name}
                       </SelectItem>
                     ))}
                 </SelectContent>
               </Select>
             </div>
             {form.teacher_id && form.teacher_id !== String(current) && (
-              <div className="grid min-w-52 flex-1 gap-1.5">
+              <div className="col-span-full grid gap-1.5">
                 <Label htmlFor="plan-reason">
                   Причина замены <span className="text-destructive">*</span>
                 </Label>
@@ -278,6 +279,7 @@ export function PlanningPanel({
               />
             </div>
             <Button
+              className="col-span-full h-9 w-full self-end lg:col-span-1 lg:w-auto"
               onClick={() => void submit()}
               disabled={
                 saving ||
@@ -288,7 +290,6 @@ export function PlanningPanel({
                   form.teacher_id !== String(current) &&
                   !form.substitution_reason.trim())
               }
-              className="h-9"
             >
               {saving ? <Spinner data-icon="inline-start" /> : <CalendarPlus data-icon="inline-start" />}
               Добавить
