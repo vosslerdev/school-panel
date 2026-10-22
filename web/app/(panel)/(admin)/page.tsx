@@ -15,6 +15,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { DashboardGrid, type DashboardWidget } from "@/components/dashboard-grid";
+import { HeatmapChartCard } from "@/components/heatmap-chart-card";
+import { PaymentSummaryCard } from "@/components/payment-summary-card";
+import { PeriodBarChartCard } from "@/components/period-bar-chart-card";
+import { ProgressCard } from "@/components/progress-card";
+import { DatabaseWidget, ErrorsWidget, ServicesWidget } from "@/components/system-widgets";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -32,13 +38,10 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { HeatmapChartCard } from "@/components/heatmap-chart-card";
-import { PaymentSummaryCard } from "@/components/payment-summary-card";
-import { PeriodBarChartCard } from "@/components/period-bar-chart-card";
-import { ProgressCard } from "@/components/progress-card";
 import { buildStatsQuery, ENTITIES, EntityKey } from "@/lib/entities";
 import { gql } from "@/lib/graphql";
 import { cached, invalidate } from "@/lib/ttl-cache";
+import type { ResponsiveLayouts } from "react-grid-layout";
 
 export const dynamic = "force-dynamic";
 
@@ -218,6 +221,232 @@ export default async function Dashboard() {
     classesTotalCount
   );
 
+
+/** Раскладка «Обзора» по умолчанию: 12 колонок на desktop, 6 на узких экранах.
+ *  Пользовательская раскладка хранится в браузере и перекрывает эту. */
+const DEFAULT_LAYOUTS: ResponsiveLayouts<"lg" | "md"> = {
+  lg: [
+    { i: "cmp-teachers", x: 0, y: 0, w: 3, h: 8, minW: 3 },
+    { i: "cmp-students", x: 3, y: 0, w: 3, h: 8, minW: 3 },
+    { i: "cmp-groups", x: 6, y: 0, w: 3, h: 8, minW: 3 },
+    { i: "cmp-classes", x: 9, y: 0, w: 3, h: 8, minW: 3 },
+    { i: "chart-months", x: 0, y: 8, w: 8, h: 16, minW: 4 },
+    { i: "summary", x: 8, y: 8, w: 4, h: 16, minW: 4 },
+    { i: "heatmap", x: 0, y: 24, w: 8, h: 26, minW: 4 },
+    { i: "sections", x: 8, y: 24, w: 4, h: 26, minW: 4 },
+    { i: "sys-services", x: 0, y: 50, w: 4, h: 15, minW: 4 },
+    { i: "sys-database", x: 4, y: 50, w: 4, h: 15, minW: 3 },
+    { i: "sys-errors", x: 8, y: 50, w: 4, h: 15, minW: 4 },
+  ],
+  md: [
+    { i: "cmp-teachers", x: 0, y: 0, w: 3, h: 8, minW: 3 },
+    { i: "cmp-students", x: 3, y: 0, w: 3, h: 8, minW: 3 },
+    { i: "cmp-groups", x: 0, y: 8, w: 3, h: 8, minW: 3 },
+    { i: "cmp-classes", x: 3, y: 8, w: 3, h: 8, minW: 3 },
+    { i: "chart-months", x: 0, y: 16, w: 6, h: 16, minW: 4 },
+    { i: "summary", x: 0, y: 32, w: 6, h: 17, minW: 4 },
+    { i: "heatmap", x: 0, y: 49, w: 6, h: 26, minW: 4 },
+    { i: "sections", x: 0, y: 75, w: 6, h: 24, minW: 4 },
+    { i: "sys-services", x: 0, y: 99, w: 6, h: 15, minW: 4 },
+    { i: "sys-database", x: 0, y: 114, w: 6, h: 12, minW: 3 },
+    { i: "sys-errors", x: 0, y: 126, w: 6, h: 15, minW: 4 },
+  ],
+};
+
+  const openLink = (key: EntityKey) => (
+    <Button variant="ghost" size="sm" asChild>
+      <Link href={PATH[key]}>
+        Открыть
+        <ArrowRight data-icon="inline-end" />
+      </Link>
+    </Button>
+  );
+
+  const widgets: DashboardWidget[] = [
+    {
+      key: "cmp-teachers",
+      minW: 3,
+      node: (
+        <ProgressCard
+          title="Преподаватели"
+          icon={<UsersRound />}
+          value={curators}
+          max={Math.max(1, teachersTotal)}
+          label="с кураторством"
+          detail={`без кураторства: ${teachersTotal - curators}`}
+          color="#3b82f6"
+          segments={16}
+          action={openLink("teacher")}
+        />
+      ),
+    },
+    {
+      key: "cmp-students",
+      minW: 3,
+      node: (
+        <ProgressCard
+          title="Студенты"
+          icon={<GraduationCap />}
+          value={studentsWithAbsences}
+          max={Math.max(1, studentsTotal)}
+          label="с пропусками"
+          detail={`без пропусков: ${studentsTotal - studentsWithAbsences}`}
+          color="#10b981"
+          segments={16}
+          action={openLink("student")}
+        />
+      ),
+    },
+    {
+      key: "cmp-groups",
+      minW: 3,
+      node: (
+        <ProgressCard
+          title="Группы"
+          icon={<Users />}
+          value={groupsOverloaded}
+          max={Math.max(1, groupsTotal)}
+          label="с >20 пропусков за неделю"
+          detail={`всего групп: ${groupsTotal}`}
+          color="#8b5cf6"
+          segments={16}
+          action={openLink("group")}
+        />
+      ),
+    },
+    {
+      key: "cmp-classes",
+      minW: 3,
+      node: (
+        <ProgressCard
+          title="Занятия"
+          icon={<CalendarDays />}
+          value={classesTotalCount}
+          max={maxCount}
+          label="всего"
+          detail="пары расписания"
+          color="#f59e0b"
+          segments={16}
+          action={openLink("class")}
+        />
+      ),
+    },
+    {
+      key: "chart-months",
+      minW: 4,
+      node: (
+        <PeriodBarChartCard
+          className="h-full shadow-sm"
+          title="Пропуски по месяцам"
+          data={monthRows}
+          xKey="label"
+          yKey="count"
+          groupKey="month"
+          valueLabel="пропусков"
+          format="number"
+          grid="none"
+          color="#f43f5e"
+          ranges={[
+            { value: "12m", label: "12М", points: 12 },
+            { value: "6m", label: "6М", points: 6 },
+            { value: "3m", label: "3М", points: 3 },
+          ]}
+          defaultRange="6m"
+        />
+      ),
+    },
+    {
+      key: "summary",
+      minW: 4,
+      node: (
+        <PaymentSummaryCard
+          className="h-full shadow-sm"
+          color="#f59e0b"
+          metricLabel="Пар в расписании"
+          value={classesTotal}
+          progress={Math.round((classesUpcoming / Math.max(1, classesTotal)) * 100)}
+          progressLabel={`${classesUpcoming} впереди`}
+          legend={[
+            { label: "Будущие пары" },
+            { label: "Прошедшие", color: "var(--muted)" },
+          ]}
+          title="Учебные данные системы"
+          rows={[
+            { label: "Преподавателей", value: count("teacher") ?? 0 },
+            { label: "Студентов", value: `${count("student") ?? 0}` },
+            { label: "Групп", value: count("group") ?? 0 },
+            { label: "Дисциплин", value: disciplinesTotal },
+          ]}
+          action={{ label: "Все пары расписания", href: "/classes" }}
+        />
+      ),
+    },
+    {
+      key: "heatmap",
+      minW: 4,
+      node: (
+        <HeatmapChartCard
+          className="h-full shadow-sm"
+          title="Пропуски: недели × дни недели"
+          rows={heatRows}
+          color="#f43f5e"
+          columns={WEEKDAYS}
+          unit="пропусков"
+          delta={heatDelta}
+          deltaLabel="к предыдущим 4 неделям"
+          chartClassName="mx-auto w-full max-w-sm"
+        />
+      ),
+    },
+    {
+      key: "sections",
+      minW: 4,
+      node: (
+        <Card size="sm" className="h-full">
+          <CardHeader>
+            <CardTitle>Разделы</CardTitle>
+            <CardDescription>Справочники и расписание</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ItemGroup className="gap-1">
+              {SECTION_CARDS.map(({ key, desc, icon: Icon }) => (
+                <Item key={key} variant="outline" size="sm" asChild>
+                  <Link href={PATH[key]}>
+                    <ItemMedia className="size-8 rounded-lg bg-muted">
+                      <Icon className="size-4" />
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>{ENTITIES[key].label}</ItemTitle>
+                      <ItemDescription>{desc}</ItemDescription>
+                    </ItemContent>
+                    <ItemActions>
+                      <ArrowRight className="size-4 text-muted-foreground" />
+                    </ItemActions>
+                  </Link>
+                </Item>
+              ))}
+            </ItemGroup>
+          </CardContent>
+        </Card>
+      ),
+    },
+    {
+      key: "sys-services",
+      minW: 4,
+      node: <ServicesWidget className="h-full shadow-sm" />,
+    },
+    {
+      key: "sys-database",
+      minW: 3,
+      node: <DatabaseWidget className="h-full shadow-sm" />,
+    },
+    {
+      key: "sys-errors",
+      minW: 4,
+      node: <ErrorsWidget className="h-full shadow-sm" />,
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start gap-3">
@@ -245,164 +474,11 @@ export default async function Dashboard() {
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <ProgressCard
-          title="Преподаватели"
-          icon={<UsersRound />}
-          value={curators}
-          max={Math.max(1, teachersTotal)}
-          label="с кураторством"
-          detail={`без кураторства: ${teachersTotal - curators}`}
-          color="#3b82f6"
-          segments={16}
-          action={
-            <Button variant="ghost" size="sm" asChild>
-              <Link href={PATH.teacher}>
-                Открыть
-                <ArrowRight data-icon="inline-end" />
-              </Link>
-            </Button>
-          }
-        />
-        <ProgressCard
-          title="Студенты"
-          icon={<GraduationCap />}
-          value={studentsWithAbsences}
-          max={Math.max(1, studentsTotal)}
-          label="с пропусками"
-          detail={`без пропусков: ${studentsTotal - studentsWithAbsences}`}
-          color="#10b981"
-          segments={16}
-          action={
-            <Button variant="ghost" size="sm" asChild>
-              <Link href={PATH.student}>
-                Открыть
-                <ArrowRight data-icon="inline-end" />
-              </Link>
-            </Button>
-          }
-        />
-        <ProgressCard
-          title="Группы"
-          icon={<Users />}
-          value={groupsOverloaded}
-          max={Math.max(1, groupsTotal)}
-          label="с >20 пропусков за неделю"
-          detail={`всего групп: ${groupsTotal}`}
-          color="#8b5cf6"
-          segments={16}
-          action={
-            <Button variant="ghost" size="sm" asChild>
-              <Link href={PATH.group}>
-                Открыть
-                <ArrowRight data-icon="inline-end" />
-              </Link>
-            </Button>
-          }
-        />
-        <ProgressCard
-          title="Занятия"
-          icon={<CalendarDays />}
-          value={classesTotalCount}
-          max={maxCount}
-          label="всего"
-          detail="пары расписания"
-          color="#f59e0b"
-          segments={16}
-          action={
-            <Button variant="ghost" size="sm" asChild>
-              <Link href={PATH.class}>
-                Открыть
-                <ArrowRight data-icon="inline-end" />
-              </Link>
-            </Button>
-          }
-        />
-      </div>
-
-      <div className="grid gap-3 lg:grid-cols-3">
-        <PeriodBarChartCard
-          className="shadow-sm lg:col-span-2"
-          title="Пропуски по месяцам"
-          data={monthRows}
-          color="#f43f5e"
-          xKey="label"
-          yKey="count"
-          groupKey="month"
-          valueLabel="пропусков"
-          format="number"
-          grid="none"
-          ranges={[
-            { value: "12m", label: "12М", points: 12 },
-            { value: "6m", label: "6М", points: 6 },
-            { value: "3m", label: "3М", points: 3 },
-          ]}
-          defaultRange="6m"
-        />
-        <PaymentSummaryCard
-          className="shadow-sm"
-          color="#f59e0b"
-          metricLabel="Пар в расписании"
-          value={classesTotal}
-          progress={Math.round((classesUpcoming / Math.max(1, classesTotal)) * 100)}
-          progressLabel={`${classesUpcoming} впереди`}
-          legend={[
-            { label: "Будущие пары" },
-            { label: "Прошедшие", color: "var(--muted)" },
-          ]}
-          title="Учебные данные системы"
-          rows={[
-            { label: "Преподавателей", value: count("teacher") ?? 0 },
-            {
-              label: "Студентов",
-              value: `${count("student") ?? 0}`,
-            },
-            { label: "Групп", value: count("group") ?? 0 },
-            { label: "Дисциплин", value: disciplinesTotal },
-          ]}
-          action={{ label: "Все пары расписания", href: "/classes" }}
-        />
-      </div>
-
-      <div className="grid gap-3 lg:grid-cols-3">
-        <HeatmapChartCard
-          className="shadow-sm lg:col-span-2"
-          title="Пропуски: недели × дни недели"
-          rows={heatRows}
-          color="#f43f5e"
-          columns={WEEKDAYS}
-          unit="пропусков"
-          delta={heatDelta}
-          deltaLabel="к предыдущим 4 неделям"
-          chartClassName="mx-auto w-full max-w-sm"
-        />
-        <Card size="sm">
-          <CardHeader>
-            <CardTitle>Разделы</CardTitle>
-            <CardDescription>Справочники и расписание</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ItemGroup className="gap-1">
-              {SECTION_CARDS.map(({ key, desc, icon: Icon }) => (
-                <Item key={key} variant="outline" size="sm" asChild>
-                  <Link href={PATH[key]}>
-                    <ItemMedia className="size-8 rounded-lg bg-muted">
-                      <Icon className="size-4" />
-                    </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>{ENTITIES[key].label}</ItemTitle>
-                      <ItemDescription>{desc}</ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      <ArrowRight className="size-4 text-muted-foreground" />
-                    </ItemActions>
-                  </Link>
-                </Item>
-              ))}
-            </ItemGroup>
-          </CardContent>
-        </Card>
-      </div>
+      <DashboardGrid
+        storageKey="admin:v2"
+        defaultLayouts={DEFAULT_LAYOUTS}
+        widgets={widgets}
+      />
     </div>
   );
 }

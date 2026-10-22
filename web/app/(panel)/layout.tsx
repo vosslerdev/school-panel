@@ -1,3 +1,4 @@
+import { ThemeToggle } from "@/components/theme-toggle";
 import { PanelBreadcrumb } from "@/components/PanelBreadcrumb";
 import { PasswordChangeGuard } from "@/components/PasswordChangeGuard";
 import { ReminderBell } from "@/components/ReminderBell";
@@ -28,6 +29,9 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />
           <PanelBreadcrumb />
           <ReminderBell />
+          <div className="ml-auto flex items-center gap-2">
+            <ThemeToggle />
+          </div>
         </header>
         <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">{children}</div>
       </SidebarInset>

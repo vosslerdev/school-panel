@@ -5,6 +5,7 @@ import { SoundEffects } from "@/components/ui/sound";
 import { SoundToasts } from "@/components/SoundToasts";
 import { Toasts } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ThemeProvider } from "@/components/theme-provider";
 import { cn } from "@/lib/utils";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
@@ -15,12 +16,18 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     // компонент Tooltip падает на этапе рендера («must be used within
     // TooltipProvider») и тянет за собой весь layout панели.
     <TooltipProvider delayDuration={200}>
-      <html lang="ru" className={cn("font-sans", geist.variable)}>
+      <html lang="ru" className={cn("font-sans", geist.variable)} suppressHydrationWarning>
         {/* SoundEffects — слой звуков интерфейса (@kobra/sound): один слушатель на
             документ, читает data-slot/data-sound на нажатом элементе. Браузер
             держит звук до первого клика, поэтому самый первый отклик не слышен —
             это ожидаемое поведение, а не ошибка. */}
         <body className="font-sans text-foreground antialiased">
+          <ThemeProvider
+            attribute="class"
+            defaultTheme="system"
+            enableSystem
+            disableTransitionOnChange
+          >
           <SoundEffects>
             {children}
             {/* Уведомления — на всех страницах, включая вход и постановку
@@ -28,6 +35,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <Toasts position="top-center" />
             <SoundToasts />
           </SoundEffects>
+        </ThemeProvider>
         </body>
       </html>
     </TooltipProvider>

@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { GraphQLClient } from "graphql-request";
 
 import { ACCESS_COOKIE } from "@/lib/auth-constants";
+import { noteGraphqlError } from "@/lib/system-metrics";
 
 // Клиентский трафик идёт только в Constellation (P0 п.4).
 // Заголовок x-hasura-role не задаётся: роль приходит из access-токена
@@ -44,6 +45,7 @@ async function request<T>(
     const data = await client.request<T>(query, variables, headers);
     return { data };
   } catch (e) {
+    noteGraphqlError();
     return { errors: [{ message: e instanceof Error ? e.message : String(e) }] };
   }
 }

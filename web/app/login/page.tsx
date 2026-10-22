@@ -13,7 +13,7 @@ export default async function LoginPage() {
   if (await getSession()) redirect("/");
 
   return (
-    <main className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <main className="light grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section className="relative flex flex-col bg-white px-6 py-8 sm:px-10">
         <div
           className="pointer-events-none absolute -top-32 -left-28 size-80 rounded-full bg-[#1f7ed4]/[0.06] blur-3xl"
