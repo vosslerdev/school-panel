@@ -21,3 +21,6 @@ __pycache__/
 .nhost
 .secretsbackups/
 .secrets
+
+# Скриншоты локальных проверок браузера в корне репозитория
+/*.png
