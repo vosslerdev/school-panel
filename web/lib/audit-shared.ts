@@ -18,6 +18,7 @@ export type AuditAction =
   | "device_revoke"
   | "import"
   | "class_create"
+  | "class_update"
   | "class_delete"
   | "report_export"
   | "profile_update"
@@ -38,6 +39,7 @@ export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   device_revoke: "Отзыв устройства",
   import: "Импорт данных",
   class_create: "Создание пары",
+  class_update: "Изменение пары",
   class_delete: "Удаление пары",
   report_export: "Выгрузка отчёта",
   profile_update: "Изменение профиля",

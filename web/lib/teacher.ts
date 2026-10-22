@@ -19,11 +19,23 @@ export interface ClassItem {
   time_start: string;
   time_end: string;
   room: string;
+  /** Назначенный преподаватель пары; null — ведёт владелец дисциплины. */
+  teacher_id: number | null;
+  substitution_reason: string | null;
   discipline: {
     id: number;
     name: string;
+    teacher_id: number;
     group: { id: number; name: string };
   };
+}
+
+/** Преподаватели для выбора назначенного на пару: id и ФИО. */
+export async function getTeacherOptions(run: Runner = gql): Promise<{ id: number; name: string }[]> {
+  const data = await must<{ items: { id: number; name: string }[] }>(
+    await run(`query TO { items: teacher(order_by: { name: asc }) { id name } }`),
+  );
+  return data.items;
 }
 
 async function must<T>(res: { data?: T; errors?: { message: string }[] }): Promise<T> {
@@ -46,10 +58,13 @@ export async function getGroupSizes(
 export async function getSchedule(teacherId: number, run: Runner = gql): Promise<ClassItem[]> {
   const data = await must<{ items: ClassItem[] }>(
     await run(
-      `query Schedule($t: Int!) {
-  items: class(order_by: { date: desc, time_start: asc }, where: { discipline: { teacher_id: { _eq: $t } } }) {
-    id date time_start time_end room
-    discipline { id name group { id name } }
+      `query S($t: Int!) {
+  items: class(where: { _or: [
+    { discipline: { teacher_id: { _eq: $t } } },
+    { teacher_id: { _eq: $t } }
+  ] }, order_by: { date: asc, time_start: asc }) {
+    id date time_start time_end room teacher_id substitution_reason
+    discipline { id name teacher_id group { id name } }
   }
 }`,
       { t: teacherId },
@@ -67,7 +82,7 @@ export async function getClassForTeacher(
   const res = await run<{ row: NestedRow | null }>(
     `query C($id: Int!) {
   row: class_by_pk(id: $id) {
-    id date time_start time_end room
+    id date time_start time_end room teacher_id substitution_reason
     discipline { id name teacher_id group { id name } }
   }
 }`,
@@ -79,7 +94,8 @@ export async function getClassForTeacher(
   const row = res.data.row;
   if (!row) return { ok: false, reason: "Занятие не найдено" };
   const discipline = row.discipline as { teacher_id: number };
-  if (discipline.teacher_id !== teacherId) {
+  // Пару ведёт владелец дисциплины либо назначенный преподаватель (замена).
+  if (discipline.teacher_id !== teacherId && Number(row.teacher_id ?? discipline.teacher_id) !== teacherId) {
     return { ok: false, reason: "Занятие не принадлежит выбранному преподавателю" };
   }
   return { ok: true, row };
@@ -317,15 +333,140 @@ export async function subjectRemoveGroup(teacherId: number, disciplineId: number
   if (!del.data?.delete_discipline_by_pk) throw new Error("Предмет не найден");
 }
 
+export interface ClassUpdateInput {
+  date: string;
+  timeStart: string;
+  timeEnd: string;
+  room: string;
+  teacherId?: number;
+  substitutionReason?: string;
+}
+
+/** Редактирование пары: дата, время, аудитория и назначенный преподаватель
+ *  (замена с обязательной причиной). Право: владелец дисциплины либо
+ *  назначенный преподаватель этой пары. */
+export async function classUpdate(
+  teacherId: number,
+  classId: number,
+  input: ClassUpdateInput,
+  run: Runner = gql,
+): Promise<void> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw new Error("Дата в формате ГГГГ-ММ-ДД");
+  const time = (value: string, label: string) => {
+    if (!/^\d{2}:\d{2}$/.test(value)) throw new Error(`${label}: формат ЧЧ:ММ`);
+    return value;
+  };
+  const timeStart = time(input.timeStart, "Время начала");
+  const timeEnd = time(input.timeEnd, "Время конца");
+  if (timeStart >= timeEnd) throw new Error("Конец пары должен быть позже начала");
+  if (input.room.length > 50) throw new Error("Аудитория: не больше 50 символов");
+
+  const pair = await getClassTeachers(classId, run);
+  if (!pair) throw new Error("Пара не найдена");
+  const assigned = pair.teacher_id ?? pair.discipline_teacher_id;
+  if (teacherId !== pair.discipline_teacher_id && teacherId !== assigned) {
+    throw new Error("Редактировать пару может только владелец дисциплины или назначенный преподаватель");
+  }
+
+  const substitution = resolveSubstitution(pair.discipline_teacher_id, input.teacherId, input.substitutionReason);
+  if (substitution.teacher_id !== teacherId && substitution.teacher_id !== pair.discipline_teacher_id) {
+    await assertTeacherExists(substitution.teacher_id!, run);
+  }
+
+  const upd = await run<{ update_class_by_pk: { id: number } | null }>(
+    `mutation U($id: Int!, $set: class_set_input!) {
+  update_class_by_pk(pk_columns: { id: $id }, _set: $set) { id }
+}`,
+    {
+      id: classId,
+      set: {
+        date: input.date,
+        time_start: timeStart,
+        time_end: timeEnd,
+        room: input.room.trim(),
+        teacher_id: substitution.teacher_id,
+        substitution_reason: substitution.substitution_reason,
+      },
+    },
+  );
+  if (upd.errors) throw new Error(upd.errors.map((e) => e.message).join("; "));
+  if (!upd.data?.update_class_by_pk) throw new Error("Пара не найдена");
+}
+
 // ---------- Дашборд преподавателя ----------
 
-/** Создание пары вручную: предмет — дисциплина преподавателя, дата, время, аудитория. */
+/** Создание пары вручную: предмет — дисциплина преподавателя, дата, время, аудитория.
+ * Преподаватель пары по умолчанию — владелец дисциплины; явное назначение другого
+ * преподавателя (замена: болезнь, отпуск и т.п.) требует указания причины. */
 export interface ClassCreateInput {
   disciplineId: number;
   date: string;
   timeStart: string;
   timeEnd: string;
   room: string;
+  teacherId?: number;
+  substitutionReason?: string;
+}
+
+/** Пара с дисциплиной: кто ведёт по дисциплине и кто назначен фактически. */
+export interface ClassTeachersRow {
+  id: number;
+  discipline_id: number;
+  discipline_teacher_id: number;
+  teacher_id: number | null;
+}
+
+/** Загружает пару с владельцем дисциплины и назначенным преподавателем. */
+export async function getClassTeachers(classId: number, run: Runner = gql): Promise<ClassTeachersRow | null> {
+  const res = await run<{
+    row: (Omit<ClassTeachersRow, "discipline_teacher_id"> & { discipline: { teacher_id: number } }) | null;
+  }>(
+    `query C($id: Int!) {
+  row: class_by_pk(id: $id) {
+    id
+    discipline_id
+    teacher_id
+    discipline { teacher_id }
+  }
+}`,
+    { id: classId },
+  );
+  if (res.errors) throw new Error(res.errors.map((e) => e.message).join("; "));
+  const row = res.data?.row;
+  if (!row) return null;
+  return {
+    id: row.id,
+    discipline_id: row.discipline_id,
+    discipline_teacher_id: Number(row.discipline.teacher_id),
+    teacher_id: row.teacher_id === null ? null : Number(row.teacher_id),
+  };
+}
+
+/** Проверяет назначение преподавателя пары: существование и обязательную
+ * причину при замене владельца дисциплины. Возвращает итоговые значения
+ * teacher_id/substitution_reason для записи. */
+function resolveSubstitution(
+  disciplineTeacherId: number,
+  teacherId: number | undefined,
+  reason: string | undefined,
+): { teacher_id: number | null; substitution_reason: string | null } {
+  const effective = teacherId ?? disciplineTeacherId;
+  const substituted = effective !== disciplineTeacherId;
+  if (substituted && !(reason ?? "").trim()) {
+    throw new Error("Укажите причину замены преподавателя (болезнь, отпуск и т.п.)");
+  }
+  return {
+    teacher_id: effective,
+    substitution_reason: substituted ? (reason ?? "").trim() : null,
+  };
+}
+
+async function assertTeacherExists(teacherId: number, run: Runner): Promise<void> {
+  const res = await run<{ row: { id: number } | null }>(
+    `query T($id: Int!) { row: teacher_by_pk(id: $id) { id } }`,
+    { id: teacherId },
+  );
+  if (res.errors || !res.data?.row) throw new Error("Назначенный преподаватель не найден");
 }
 
 export async function classCreate(teacherId: number, input: ClassCreateInput, run: Runner = gql): Promise<void> {
@@ -345,6 +486,10 @@ export async function classCreate(teacherId: number, input: ClassCreateInput, ru
   );
   if (own.errors || !own.data?.row) throw new Error("Дисциплина не найдена");
   if (Number(own.data.row.teacher_id) !== teacherId) throw new Error("Дисциплина не принадлежит выбранному преподавателю");
+  // Для новой пары преподаватель обязателен (решение владельца 2026-10-21):
+  // по умолчанию это владелец дисциплины, замена — с указанием причины.
+  const substitution = resolveSubstitution(Number(own.data.row.teacher_id), input.teacherId, input.substitutionReason);
+  if (substitution.teacher_id !== teacherId) await assertTeacherExists(substitution.teacher_id!, run);
 
   const ins = await run<{ insert_class?: { returning: { id: number }[] } }>(
     `mutation I($objects: [class_insert_input!]!) {
@@ -358,6 +503,8 @@ export async function classCreate(teacherId: number, input: ClassCreateInput, ru
           time_start: timeStart,
           time_end: timeEnd,
           room: input.room.trim(),
+          teacher_id: substitution.teacher_id,
+          substitution_reason: substitution.substitution_reason,
         },
       ],
     },

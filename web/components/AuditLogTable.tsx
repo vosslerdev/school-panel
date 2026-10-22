@@ -21,6 +21,7 @@ const ACTION_BADGE: Record<AuditAction, "default" | "secondary" | "destructive" 
   device_revoke: "outline",
   import: "secondary",
   class_create: "secondary",
+  class_update: "secondary",
   class_delete: "destructive",
   report_export: "secondary",
   profile_update: "secondary",

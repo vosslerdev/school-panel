@@ -42,9 +42,12 @@ interface ClassItem {
   time_start: string;
   time_end: string;
   room: string;
+  teacher_id: number | null;
+  substitution_reason: string | null;
   discipline: {
     id: number;
     name: string;
+    teacher_id: number;
     group: { id: number; name: string };
   };
 }
@@ -206,7 +209,34 @@ function ScheduleCalendarLoaded({
   const [busy, setBusy] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [disciplines, setDisciplines] = useState<{ id: number; label: string }[]>([]);
-  const [form, setForm] = useState({ discipline_id: "", date: new Date().toISOString().slice(0, 10), time_start: "09:00", time_end: "10:30", room: "" });
+  const [form, setForm] = useState({ discipline_id: "", date: new Date().toISOString().slice(0, 10), time_start: "09:00", time_end: "10:30", room: "", pair_teacher_id: "", substitution_reason: "" });
+  // преподаватели для замены (болезнь, отпуск и т.п.) и диалог редактирования пары
+  const [pairTeachers, setPairTeachers] = useState<{ id: number; name: string }[]>([]);
+  const [edit, setEdit] = useState<null | {
+    classId: number;
+    disciplineLabel: string;
+    disciplineTeacherId: number;
+    date: string;
+    time_start: string;
+    time_end: string;
+    room: string;
+    pair_teacher_id: string;
+    substitution_reason: string;
+    substitution_reason_db: string | null;
+  }>(null);
+  const [editBusy, setEditBusy] = useState(false);
+
+  useEffect(() => {
+    void fetch("/api/teacher", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "teachers_options" }),
+    })
+      .then((r) => r.json())
+      .then((res: { data?: { items: { id: number; name: string }[] } }) => {
+        if (res.data) setPairTeachers(res.data.items);
+      });
+  }, []);
 
   // Варианты «предмет · группа» — те же дисциплины, что на странице «Предметы».
   useEffect(() => {
@@ -239,6 +269,8 @@ function ScheduleCalendarLoaded({
         time_start: form.time_start,
         time_end: form.time_end,
         room: form.room,
+        pair_teacher_id: form.pair_teacher_id ? Number(form.pair_teacher_id) : undefined,
+        substitution_reason: form.substitution_reason || undefined,
       }),
     }).then((r) => r.json());
     setBusy(false);
@@ -249,6 +281,36 @@ function ScheduleCalendarLoaded({
     }
     setCreateOpen(false);
     toast({ message: "Пара добавлена в расписание", state: "success" });
+    reload();
+  };
+
+  const saveEdit = async () => {
+    if (!edit) return;
+    setEditBusy(true);
+    const res = await fetch("/api/teacher", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "class_update",
+        teacher_id: teacherId,
+        class_id: edit.classId,
+        date: edit.date,
+        time_start: edit.time_start,
+        time_end: edit.time_end,
+        room: edit.room,
+        pair_teacher_id: Number(edit.pair_teacher_id),
+        substitution_reason: edit.substitution_reason || undefined,
+      }),
+    }).then((r) => r.json());
+    setEditBusy(false);
+    const payload = res as { errors?: { message: string }[]; data?: { ok: boolean } };
+    if (payload.errors || !payload.data) {
+      toast({ message: "Не удалось изменить пару", state: "error", description: (payload.errors ?? []).map((e) => e.message).join("; ") });
+      return;
+    }
+    setEdit(null);
+    setRoster(null);
+    toast({ message: "Пара изменена", state: "success" });
     reload();
   };
 
@@ -411,6 +473,42 @@ function ScheduleCalendarLoaded({
                 </SelectContent>
               </Select>
             </div>
+            <div className="grid gap-1.5">
+              <Label>Преподаватель пары</Label>
+              <Select
+                value={form.pair_teacher_id || String(teacherId)}
+                onValueChange={(v) => setForm((p) => ({ ...p, pair_teacher_id: v === String(teacherId) ? "" : v }))}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={pairTeachers.length ? "— выберите —" : "нет преподавателей"} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={String(teacherId)}>
+                    {pairTeachers.find((t) => String(t.id) === String(teacherId))?.name ?? `Преподаватель #${teacherId}`}
+                  </SelectItem>
+                  {pairTeachers
+                    .filter((t) => String(t.id) !== String(teacherId))
+                    .map((t) => (
+                      <SelectItem key={t.id} value={String(t.id)}>
+                        {t.name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {form.pair_teacher_id && form.pair_teacher_id !== String(teacherId) && (
+              <div className="grid gap-1.5">
+                <Label>
+                  Причина замены <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  value={form.substitution_reason}
+                  maxLength={200}
+                  placeholder="болезнь, отпуск и т.п. — обязательно"
+                  onChange={(e) => setForm((p) => ({ ...p, substitution_reason: e.target.value }))}
+                />
+              </div>
+            )}
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="grid gap-1.5">
                 <Label>Дата</Label>
@@ -432,7 +530,14 @@ function ScheduleCalendarLoaded({
             <Button
               type="button"
               className="w-fit"
-              disabled={busy || !form.discipline_id || !form.date}
+              disabled={
+                busy ||
+                !form.discipline_id ||
+                !form.date ||
+                (Boolean(form.pair_teacher_id) &&
+                  form.pair_teacher_id !== String(teacherId) &&
+                  !form.substitution_reason.trim())
+              }
               onClick={() => void createClass()}
             >
               Добавить
@@ -461,6 +566,112 @@ function ScheduleCalendarLoaded({
         )}
       </div>
 
+      <Dialog open={edit !== null} onOpenChange={(open) => !open && setEdit(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Изменить пару</DialogTitle>
+            <DialogDescription>
+              {edit?.disciplineLabel} — дата, время, аудитория и преподаватель. Замена преподавателя
+              требует указания причины (болезнь, отпуск и т.п.).
+            </DialogDescription>
+          </DialogHeader>
+          {edit && (
+            <div className="grid gap-3">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-1.5">
+                  <Label>Дата</Label>
+                  <Input
+                    type="date"
+                    value={edit.date}
+                    onChange={(e) => setEdit((p) => (p ? { ...p, date: e.target.value } : p))}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label>Начало</Label>
+                  <Input
+                    type="time"
+                    value={edit.time_start}
+                    onChange={(e) => setEdit((p) => (p ? { ...p, time_start: e.target.value } : p))}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label>Конец</Label>
+                  <Input
+                    type="time"
+                    value={edit.time_end}
+                    onChange={(e) => setEdit((p) => (p ? { ...p, time_end: e.target.value } : p))}
+                  />
+                </div>
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Аудитория</Label>
+                <Input
+                  value={edit.room}
+                  onChange={(e) => setEdit((p) => (p ? { ...p, room: e.target.value } : p))}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Преподаватель пары</Label>
+                <Select
+                  value={edit.pair_teacher_id}
+                  onValueChange={(v) =>
+                    setEdit((p) =>
+                      p
+                        ? {
+                            ...p,
+                            pair_teacher_id: v,
+                            // смена преподавателя сбрасывает прежнюю причину
+                            substitution_reason:
+                              v === String(p.disciplineTeacherId) ? "" : p.substitution_reason || "",
+                          }
+                        : p
+                    )
+                  }
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {pairTeachers.map((t) => (
+                      <SelectItem key={t.id} value={String(t.id)}>
+                        {t.name}
+                        {t.id === edit.disciplineTeacherId ? " (по дисциплине)" : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {edit.pair_teacher_id !== String(edit.disciplineTeacherId) && (
+                <div className="grid gap-1.5">
+                  <Label>
+                    Причина замены <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    value={edit.substitution_reason}
+                    maxLength={200}
+                    placeholder="болезнь, отпуск и т.п. — обязательно"
+                    onChange={(e) => setEdit((p) => (p ? { ...p, substitution_reason: e.target.value } : p))}
+                  />
+                </div>
+              )}
+              <Button
+                type="button"
+                className="w-fit"
+                disabled={
+                  editBusy ||
+                  !edit.date ||
+                  (edit.pair_teacher_id !== String(edit.disciplineTeacherId) &&
+                    !edit.substitution_reason.trim())
+                }
+                onClick={() => void saveEdit()}
+              >
+                {editBusy ? "Сохраняем…" : "Сохранить"}
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={roster !== null} onOpenChange={(open) => !open && setRoster(null)}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
@@ -476,11 +687,33 @@ function ScheduleCalendarLoaded({
           </DialogHeader>
 
           {c && (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <Badge variant="secondary">
               {roster.students.length} студентов{roster.group_count > 1 ? ` · ${roster.group_count} групп` : ""}
             </Badge>
               <span>Отметьте каждого: был, опоздал или не пришёл</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="no-print ml-auto"
+                onClick={() =>
+                  setEdit({
+                    classId: c.id,
+                    disciplineLabel: c.discipline.name,
+                    disciplineTeacherId: Number(c.discipline.teacher_id),
+                    date: c.date,
+                    time_start: c.time_start.slice(0, 5),
+                    time_end: c.time_end.slice(0, 5),
+                    room: c.room ?? "",
+                    pair_teacher_id: String(c.teacher_id ?? c.discipline.teacher_id),
+                    substitution_reason: c.substitution_reason ?? "",
+                    substitution_reason_db: c.substitution_reason,
+                  })
+                }
+              >
+                Изменить пару
+              </Button>
             </div>
           )}
 

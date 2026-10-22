@@ -42,6 +42,23 @@ update_permissions:
       columns: "*"
       filter: {}
       check: {}
+  - role: TEACHER
+    permission:
+      columns: "*"
+      filter:
+        _or:
+          - discipline:
+              teacher_id:
+                _eq: X-Hasura-User-Id
+          - teacher_id:
+              _eq: X-Hasura-User-Id
+      check:
+        _or:
+          - discipline:
+              teacher_id:
+                _eq: X-Hasura-User-Id
+          - teacher_id:
+              _eq: X-Hasura-User-Id
 delete_permissions:
   - role: ADMIN
     permission:

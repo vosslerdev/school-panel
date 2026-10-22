@@ -177,6 +177,8 @@ export const ENTITIES: Record<EntityKey, EntityConfig> = {
       { name: "time_start", label: "Начало", type: "time", required: true },
       { name: "time_end", label: "Конец", type: "time", required: true },
       { name: "room", label: "Аудитория", type: "text", required: true },
+      { name: "teacher_id", label: "Назначенный преподаватель", type: "select", refEntity: "teacher" },
+      { name: "substitution_reason", label: "Причина замены", type: "text" },
     ],
     filters: [{ name: "discipline_id", label: "Дисциплина", refEntity: "discipline" }],
   },

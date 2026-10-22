@@ -49,7 +49,17 @@ export function PlanningPanel({
     time_start: "09:00",
     time_end: "10:30",
     room: "",
+    teacher_id: "",
+    substitution_reason: "",
   });
+  // варианты для замены преподавателя пары (болезнь, отпуск и т.п.)
+  const [pairTeachers, setPairTeachers] = useState<Option[]>([]);
+
+  useEffect(() => {
+    void tapi<{ items: Option[] }>({ action: "teachers_options" }).then((r) => {
+      if (r.data) setPairTeachers(r.data.items);
+    });
+  }, []);
 
   // Список преподавателей администратору — как в кабинете.
   useEffect(() => {
@@ -103,6 +113,8 @@ export function PlanningPanel({
       time_start: form.time_start,
       time_end: form.time_end,
       room: form.room,
+      pair_teacher_id: form.teacher_id ? Number(form.teacher_id) : undefined,
+      substitution_reason: form.substitution_reason || undefined,
     });
     setSaving(false);
     if (res.errors || !res.data) {
@@ -179,6 +191,47 @@ export function PlanningPanel({
                 </SelectContent>
               </Select>
             </div>
+            <div className="grid min-w-52 flex-1 gap-1.5">
+              <Label htmlFor="plan-teacher">Преподаватель пары</Label>
+              <Select
+                value={form.teacher_id || String(current)}
+                onValueChange={(v) => setForm((f) => ({ ...f, teacher_id: v === String(current) ? "" : v }))}
+              >
+                <SelectTrigger id="plan-teacher" className="w-full rounded-full">
+                  <SelectValue placeholder={pairTeachers.length ? "— выберите —" : "нет преподавателей"} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={String(current)}>
+                    {pairTeachers.find((t) => String(t.id) === String(current))?.label ?? `Преподаватель #${current}`}
+                  </SelectItem>
+                  {pairTeachers
+                    .filter((t) => String(t.id) !== String(current))
+                    .map((t) => (
+                      <SelectItem key={t.id} value={String(t.id)}>
+                        {t.label}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {form.teacher_id && form.teacher_id !== String(current) && (
+              <div className="grid min-w-52 flex-1 gap-1.5">
+                <Label htmlFor="plan-reason">
+                  Причина замены <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="plan-reason"
+                  value={form.substitution_reason}
+                  maxLength={200}
+                  placeholder="болезнь, отпуск и т.п. — обязательно"
+                  onChange={(e) => setForm((f) => ({ ...f, substitution_reason: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && form.discipline_id && form.substitution_reason.trim()) void submit();
+                  }}
+                  className="rounded-full"
+                />
+              </div>
+            )}
             <div className="grid w-44 gap-1.5">
               <Label htmlFor="plan-date">Дата</Label>
               <DatePicker
@@ -226,7 +279,15 @@ export function PlanningPanel({
             </div>
             <Button
               onClick={() => void submit()}
-              disabled={saving || subjects.length === 0 || form.discipline_id === "" || !form.date}
+              disabled={
+                saving ||
+                subjects.length === 0 ||
+                form.discipline_id === "" ||
+                !form.date ||
+                (Boolean(form.teacher_id) &&
+                  form.teacher_id !== String(current) &&
+                  !form.substitution_reason.trim())
+              }
               className="h-9"
             >
               {saving ? <Spinner data-icon="inline-start" /> : <CalendarPlus data-icon="inline-start" />}

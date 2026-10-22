@@ -32,6 +32,8 @@ import {
   subjectRemoveGroup,
   subjectRename,
   type PresenceMark,
+  classUpdate,
+  getTeacherOptions,
 } from "@/lib/teacher";
 
 export async function POST(req: NextRequest) {
@@ -163,6 +165,8 @@ export async function POST(req: NextRequest) {
           timeStart: String(body.time_start ?? ""),
           timeEnd: String(body.time_end ?? ""),
           room: String(body.room ?? ""),
+          teacherId: body.pair_teacher_id ? Number(body.pair_teacher_id) : undefined,
+          substitutionReason: body.substitution_reason ? String(body.substitution_reason) : undefined,
         };
         await classCreate(teacherId, input, run);
         // Журнал действий пишет только веб-клиент: у запроса с устройства сессии нет.
@@ -177,6 +181,32 @@ export async function POST(req: NextRequest) {
           });
         }
         return NextResponse.json({ data: { ok: true } });
+      }
+      case "class_update": {
+        const input = {
+          date: String(body.date ?? ""),
+          timeStart: String(body.time_start ?? ""),
+          timeEnd: String(body.time_end ?? ""),
+          room: String(body.room ?? ""),
+          teacherId: body.pair_teacher_id ? Number(body.pair_teacher_id) : undefined,
+          substitutionReason: body.substitution_reason ? String(body.substitution_reason) : undefined,
+        };
+        await classUpdate(teacherId, Number(body.class_id), input, run);
+        if (auth.session) {
+          await writeAudit(sessionActor(auth.session), {
+            action: "class_update",
+            entity: "class",
+            summary: `Пара изменена: ${input.date}, ${input.timeStart}–${input.timeEnd}${
+              input.room ? `, ауд. ${input.room}` : ""
+            }`,
+            meta: input,
+          });
+        }
+        return NextResponse.json({ data: { ok: true } });
+      }
+      case "teachers_options": {
+        const items = await getTeacherOptions(run);
+        return NextResponse.json({ data: { items } });
       }
       case "subjects_manage": {
         const data = await getSubjectsManage(teacherId, run);
