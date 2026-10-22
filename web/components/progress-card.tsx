@@ -48,7 +48,7 @@ function ProgressCard({
   ...props
 }: ProgressCardProps) {
   return (
-    <Card data-slot="progress-card" className={cn("gap-3 py-4", className)} {...props}>
+    <Card data-slot="progress-card" size="sm" className={cn("gap-2 py-3", className)} {...props}>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-sm [&>svg]:size-4">
           {icon}

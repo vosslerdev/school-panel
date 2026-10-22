@@ -57,7 +57,7 @@ function PaymentSummaryCard({
       className={cn("gap-0 overflow-hidden py-0", className)}
       {...props}
     >
-      <CardHeader className="gap-3 border-b py-4 [.border-b]:pb-4">
+      <CardHeader className="gap-2.5 border-b py-4 [.border-b]:pb-4">
         <div className="border-l-2 pl-3">
           <span className="text-muted-foreground block text-sm">{metricLabel}</span>
           <MetricValue

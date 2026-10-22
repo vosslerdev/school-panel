@@ -227,19 +227,15 @@ export default async function Dashboard() {
             Управление учебными данными системы учёта посещаемости.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/access-keys">
-              <KeyRound data-icon="inline-start" />
-              Ключи входа
-            </Link>
-          </Button>
-          <Button size="sm" asChild>
-            <Link href="/workspace">
-              <Presentation data-icon="inline-start" />
-              Кабинет
-            </Link>
-          </Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {QUICK_LINKS.map(({ href, label, icon: Icon }) => (
+            <Button key={href} variant="outline" size="sm" asChild>
+              <Link href={href}>
+                <Icon data-icon="inline-start" />
+                {label}
+              </Link>
+            </Button>
+          ))}
         </div>
       </div>
 
@@ -249,7 +245,7 @@ export default async function Dashboard() {
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <ProgressCard
           title="Преподаватели"
           icon={<UsersRound />}
@@ -324,9 +320,9 @@ export default async function Dashboard() {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-5">
+      <div className="grid gap-3 lg:grid-cols-3">
         <PeriodBarChartCard
-          className="lg:col-span-3"
+          className="shadow-sm lg:col-span-2"
           title="Пропуски по месяцам"
           data={monthRows}
           color="#f43f5e"
@@ -344,7 +340,7 @@ export default async function Dashboard() {
           defaultRange="6m"
         />
         <PaymentSummaryCard
-          className="lg:col-span-2"
+          className="shadow-sm"
           color="#f59e0b"
           metricLabel="Пар в расписании"
           value={classesTotal}
@@ -368,9 +364,9 @@ export default async function Dashboard() {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-5">
+      <div className="grid gap-3 lg:grid-cols-3">
         <HeatmapChartCard
-          className="lg:col-span-3"
+          className="shadow-sm lg:col-span-2"
           title="Пропуски: недели × дни недели"
           rows={heatRows}
           color="#f43f5e"
@@ -378,8 +374,9 @@ export default async function Dashboard() {
           unit="пропусков"
           delta={heatDelta}
           deltaLabel="к предыдущим 4 неделям"
+          chartClassName="mx-auto w-full max-w-sm"
         />
-        <Card className="lg:col-span-2">
+        <Card size="sm">
           <CardHeader>
             <CardTitle>Разделы</CardTitle>
             <CardDescription>Справочники и расписание</CardDescription>
@@ -389,8 +386,8 @@ export default async function Dashboard() {
               {SECTION_CARDS.map(({ key, desc, icon: Icon }) => (
                 <Item key={key} variant="outline" size="sm" asChild>
                   <Link href={PATH[key]}>
-                    <ItemMedia className="size-9 rounded-lg bg-muted">
-                      <Icon />
+                    <ItemMedia className="size-8 rounded-lg bg-muted">
+                      <Icon className="size-4" />
                     </ItemMedia>
                     <ItemContent>
                       <ItemTitle>{ENTITIES[key].label}</ItemTitle>
@@ -406,23 +403,6 @@ export default async function Dashboard() {
           </CardContent>
         </Card>
       </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Быстрые действия</CardTitle>
-          <CardDescription>Переходы, которые нужны чаще всего</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          {QUICK_LINKS.map(({ href, label, icon: Icon }) => (
-            <Button key={href} variant="outline" size="sm" asChild>
-              <Link href={href}>
-                <Icon data-icon="inline-start" />
-                {label}
-              </Link>
-            </Button>
-          ))}
-        </CardContent>
-      </Card>
     </div>
   );
 }

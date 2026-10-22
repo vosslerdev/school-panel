@@ -179,18 +179,18 @@ export function WorkspaceDashboard({
       )}
 
       {teacherId && data === null && (
-        <div className="grid gap-3 lg:grid-cols-5">
+        <div className="grid gap-3 lg:grid-cols-3">
+          <Skeleton className="h-72 rounded-xl" />
           <Skeleton className="h-72 rounded-xl lg:col-span-2" />
-          <Skeleton className="h-72 rounded-xl lg:col-span-3" />
         </div>
       )}
 
       {teacherId && data !== null && (
         <>
-          <div className="grid gap-4 lg:grid-cols-5">
+          <div className="grid gap-3 lg:grid-cols-3">
             {/* Доля занятий без отметок «не пришёл» — посещаемость по моим предметам */}
             <PaymentSummaryCard
-              className="lg:col-span-2"
+              className="shadow-sm"
               color="#3b82f6"
               metricLabel="Пропуски по моим предметам"
               value={data.absences}
@@ -219,7 +219,7 @@ export function WorkspaceDashboard({
               action={{ label: "Открыть календарь", href: "/calendar" }}
             />
             <PeriodBarChartCard
-              className="lg:col-span-3"
+              className="shadow-sm lg:col-span-2"
               title="Пропуски по месяцам"
               data={data.absencesByMonth.map((m) => ({
                 label: monthLabel(m.month),
@@ -242,7 +242,7 @@ export function WorkspaceDashboard({
             />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <ProgressCard
               title="Предметы"
               icon={<BookOpen />}
