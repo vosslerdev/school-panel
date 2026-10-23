@@ -1,43 +1,30 @@
-import Link from "next/link";
+import type { ReactNode } from "react";
 import {
-  ArrowRight,
+  Activity,
+  Archive,
+  BellRing,
+  BookMarked,
   BookOpen,
   Building2,
   CalendarDays,
+  FileSpreadsheet,
   GraduationCap,
   KeyRound,
   Landmark,
   Presentation,
+  ScrollText,
   Smartphone,
   UserRound,
   Users,
   UsersRound,
-  type LucideIcon,
 } from "lucide-react";
 
 import { DashboardGrid, type DashboardWidget } from "@/components/dashboard-grid";
 import { HeatmapChartCard } from "@/components/heatmap-chart-card";
-import { PaymentSummaryCard } from "@/components/payment-summary-card";
 import { PeriodBarChartCard } from "@/components/period-bar-chart-card";
-import { ProgressCard } from "@/components/progress-card";
+import { QuickActions, type QuickActionItem } from "@/components/quick-actions";
+import { StatTile } from "@/components/stat-tile";
 import { DatabaseWidget, ErrorsWidget, ServicesWidget } from "@/components/system-widgets";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
 import { buildStatsQuery, ENTITIES, EntityKey } from "@/lib/entities";
 import { gql } from "@/lib/graphql";
 import { cached, invalidate } from "@/lib/ttl-cache";
@@ -57,24 +44,19 @@ const PATH: Record<EntityKey, string> = {
   department: "/departments",
 };
 
-interface CardSpec {
-  key: EntityKey;
-  desc: string;
-  icon: LucideIcon;
-}
-
-/** Остальные разделы — карточки разделов в нижнем ряду. */
-const SECTION_CARDS: CardSpec[] = [
-  { key: "discipline", desc: "предметы и закрепление", icon: BookOpen },
-  { key: "department", desc: "кафедры по деканатам", icon: Building2 },
-  { key: "deanery", desc: "деканаты факультетов", icon: Landmark },
-];
-
-const QUICK_LINKS = [
-  { href: "/workspace", label: "Кабинет преподавателя", icon: Presentation },
-  { href: "/admin/devices", label: "Устройства преподавателей", icon: Smartphone },
-  { href: "/access-keys", label: "Ключи входа", icon: KeyRound },
-  { href: "/profile", label: "Профиль", icon: UserRound },
+/** Быстрые действия администратора: служебные разделы вне справочников
+ *  (справочники сами стали плитками-счётчиками над виджетом). */
+const ADMIN_ACTIONS: QuickActionItem[] = [
+  { href: "/admin/import", label: "Импорт расписания", icon: <FileSpreadsheet />, color: "#f59e0b" },
+  { href: "/workspace", label: "Кабинет преподавателя", icon: <Presentation />, color: "#3b82f6" },
+  { href: "/admin/users", label: "Все пользователи", icon: <UsersRound />, color: "#8b5cf6" },
+  { href: "/admin/devices", label: "Устройства", icon: <Smartphone />, color: "#06b6d4" },
+  { href: "/access-keys", label: "Ключи входа", icon: <KeyRound />, color: "#f43f5e" },
+  { href: "/alerts", label: "Алерты", icon: <BellRing />, color: "#10b981" },
+  { href: "/admin/audit", label: "Журнал действий", icon: <ScrollText />, color: "#8b5cf6" },
+  { href: "/health", label: "Проверка связи", icon: <Activity />, color: "#3b82f6" },
+  { href: "/help", label: "База знаний", icon: <BookMarked />, color: "#f59e0b" },
+  { href: "/profile", label: "Профиль", icon: <UserRound />, color: "#64748b" },
 ];
 
 // Счётчики меняются редко: держим их 4 секунды, чтобы не опрашивать
@@ -92,11 +74,12 @@ interface ExtraData {
   classes_total: { aggregate: { count: number } };
   classes_upcoming: { aggregate: { count: number } };
   disciplines_total: { aggregate: { count: number } };
-  teachers_total: { aggregate: { count: number } };
   curators: { curator_id: number }[];
   students_total: { aggregate: { count: number } };
-  students_with_absences: { aggregate: { count: number } };
+  students_archived: { aggregate: { count: number } };
   groups_total: { aggregate: { count: number } };
+  groups_graduated: { aggregate: { count: number } };
+  students_with_absences: { aggregate: { count: number } };
   absences: { class: { date: string; discipline: { group_id: number } } }[];
 }
 
@@ -155,6 +138,43 @@ function heatmapSeries(rows: { class: { date: string } }[]) {
   return weeks;
 }
 
+/** Раскладка «Обзора» по умолчанию: 12 колонок на desktop, 6 на узких экранах.
+ *  Пользовательская раскладка хранится в браузере и перекрывает эту. */
+const DEFAULT_LAYOUTS: ResponsiveLayouts<"lg" | "md"> = {
+  lg: [
+    { i: "tile-teachers", x: 0, y: 0, w: 3, h: 7, minW: 2 },
+    { i: "tile-students", x: 3, y: 0, w: 3, h: 7, minW: 2 },
+    { i: "tile-groups", x: 6, y: 0, w: 3, h: 7, minW: 2 },
+    { i: "tile-classes", x: 9, y: 0, w: 3, h: 7, minW: 2 },
+    { i: "tile-disciplines", x: 0, y: 7, w: 3, h: 7, minW: 2 },
+    { i: "tile-departments", x: 3, y: 7, w: 3, h: 7, minW: 2 },
+    { i: "tile-deaneries", x: 6, y: 7, w: 3, h: 7, minW: 2 },
+    { i: "tile-archive", x: 9, y: 7, w: 3, h: 7, minW: 2 },
+    { i: "quick-actions", x: 0, y: 14, w: 12, h: 8, minW: 4 },
+    { i: "chart-months", x: 0, y: 22, w: 6, h: 16, minW: 4 },
+    { i: "heatmap", x: 6, y: 22, w: 6, h: 16, minW: 4 },
+    { i: "sys-services", x: 0, y: 38, w: 4, h: 15, minW: 4 },
+    { i: "sys-database", x: 4, y: 38, w: 4, h: 15, minW: 3 },
+    { i: "sys-errors", x: 8, y: 38, w: 4, h: 15, minW: 4 },
+  ],
+  md: [
+    { i: "tile-teachers", x: 0, y: 0, w: 3, h: 7, minW: 2 },
+    { i: "tile-students", x: 3, y: 0, w: 3, h: 7, minW: 2 },
+    { i: "tile-groups", x: 0, y: 7, w: 3, h: 7, minW: 2 },
+    { i: "tile-classes", x: 3, y: 7, w: 3, h: 7, minW: 2 },
+    { i: "tile-disciplines", x: 0, y: 14, w: 3, h: 7, minW: 2 },
+    { i: "tile-departments", x: 3, y: 14, w: 3, h: 7, minW: 2 },
+    { i: "tile-deaneries", x: 0, y: 21, w: 3, h: 7, minW: 2 },
+    { i: "tile-archive", x: 3, y: 21, w: 3, h: 7, minW: 2 },
+    { i: "quick-actions", x: 0, y: 28, w: 6, h: 8, minW: 4 },
+    { i: "chart-months", x: 0, y: 36, w: 6, h: 16, minW: 4 },
+    { i: "heatmap", x: 0, y: 52, w: 6, h: 16, minW: 4 },
+    { i: "sys-services", x: 0, y: 68, w: 6, h: 15, minW: 4 },
+    { i: "sys-database", x: 0, y: 83, w: 6, h: 12, minW: 3 },
+    { i: "sys-errors", x: 0, y: 95, w: 6, h: 15, minW: 4 },
+  ],
+};
+
 export default async function Dashboard() {
   const res = await cached(STATS_KEY, STATS_TTL_MS, () => gql<Stats>(buildStatsQuery()));
   // Ошибку не держим: следующий запрос должен попробовать снова.
@@ -170,13 +190,14 @@ export default async function Dashboard() {
   classes_total: class_aggregate { aggregate { count } }
   classes_upcoming: class_aggregate(where: { date: { _gte: $from } }) { aggregate { count } }
   disciplines_total: discipline_aggregate { aggregate { count } }
-  teachers_total: teacher_aggregate { aggregate { count } }
   curators: study_group(where: { curator_id: { _is_null: false } }) { curator_id }
   students_total: student_aggregate { aggregate { count } }
+  students_archived: student_aggregate(where: { status: { _eq: "archived" } }) { aggregate { count } }
+  groups_total: study_group_aggregate { aggregate { count } }
+  groups_graduated: study_group_aggregate(where: { status: { _eq: "graduated" } }) { aggregate { count } }
   students_with_absences: student_aggregate(where: { statuses: { present: { _eq: false } } }) {
     aggregate { count }
   }
-  groups_total: study_group_aggregate { aggregate { count } }
   absences: status(where: { present: { _eq: false }, class: { date: { _gte: $monthsFrom } } }) {
     class { date discipline { group_id } }
   }
@@ -197,139 +218,73 @@ export default async function Dashboard() {
   const prev4 = heatRows.slice(0, 4).flatMap((w) => w.values).reduce((s, v) => s + v, 0);
   const heatDelta = prev4 ? (last4 - prev4) / prev4 : undefined;
 
-  // Карточки-сравнения: кураторство, пропуски студентов, перегруженные группы
-  const teachersTotal = extraData?.teachers_total.aggregate.count ?? 0;
-  const curators = new Set((extraData?.curators ?? []).map((g) => g.curator_id)).size;
+  // Выпуск/архивация (решение владельца 2026-10-21): счётчики архива
+  // живут на своих плитках, данные при этом никогда не удаляются.
+  const teachersTotal = count("teacher") ?? 0;
   const studentsTotal = extraData?.students_total.aggregate.count ?? 0;
-  const studentsWithAbsences = extraData?.students_with_absences.aggregate.count ?? 0;
+  const studentsArchived = extraData?.students_archived.aggregate.count ?? 0;
   const groupsTotal = extraData?.groups_total.aggregate.count ?? 0;
-  const weekAgo = isoDay(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000));
-  const perGroupLastWeek = new Map<number, number>();
-  for (const r of absencesRows) {
-    if (r.class.date < weekAgo) continue;
-    const gid = r.class.discipline.group_id;
-    perGroupLastWeek.set(gid, (perGroupLastWeek.get(gid) ?? 0) + 1);
-  }
-  const groupsOverloaded = [...perGroupLastWeek.values()].filter((n) => n > 20).length;
-  const classesTotalCount = extraData?.classes_total.aggregate.count ?? 0;
+  const groupsGraduated = extraData?.groups_graduated.aggregate.count ?? 0;
+  const curators = new Set((extraData?.curators ?? []).map((g) => g.curator_id)).size;
 
-  const maxCount = Math.max(
-    1,
-    teachersTotal,
-    studentsTotal,
-    groupsTotal,
-    classesTotalCount
-  );
-
-
-/** Раскладка «Обзора» по умолчанию: 12 колонок на desktop, 6 на узких экранах.
- *  Пользовательская раскладка хранится в браузере и перекрывает эту. */
-const DEFAULT_LAYOUTS: ResponsiveLayouts<"lg" | "md"> = {
-  lg: [
-    { i: "cmp-teachers", x: 0, y: 0, w: 3, h: 8, minW: 3 },
-    { i: "cmp-students", x: 3, y: 0, w: 3, h: 8, minW: 3 },
-    { i: "cmp-groups", x: 6, y: 0, w: 3, h: 8, minW: 3 },
-    { i: "cmp-classes", x: 9, y: 0, w: 3, h: 8, minW: 3 },
-    { i: "chart-months", x: 0, y: 8, w: 8, h: 16, minW: 4 },
-    { i: "summary", x: 8, y: 8, w: 4, h: 16, minW: 4 },
-    { i: "heatmap", x: 0, y: 24, w: 8, h: 26, minW: 4 },
-    { i: "sections", x: 8, y: 24, w: 4, h: 26, minW: 4 },
-    { i: "sys-services", x: 0, y: 50, w: 4, h: 15, minW: 4 },
-    { i: "sys-database", x: 4, y: 50, w: 4, h: 15, minW: 3 },
-    { i: "sys-errors", x: 8, y: 50, w: 4, h: 15, minW: 4 },
-  ],
-  md: [
-    { i: "cmp-teachers", x: 0, y: 0, w: 3, h: 8, minW: 3 },
-    { i: "cmp-students", x: 3, y: 0, w: 3, h: 8, minW: 3 },
-    { i: "cmp-groups", x: 0, y: 8, w: 3, h: 8, minW: 3 },
-    { i: "cmp-classes", x: 3, y: 8, w: 3, h: 8, minW: 3 },
-    { i: "chart-months", x: 0, y: 16, w: 6, h: 16, minW: 4 },
-    { i: "summary", x: 0, y: 32, w: 6, h: 17, minW: 4 },
-    { i: "heatmap", x: 0, y: 49, w: 6, h: 26, minW: 4 },
-    { i: "sections", x: 0, y: 75, w: 6, h: 24, minW: 4 },
-    { i: "sys-services", x: 0, y: 99, w: 6, h: 15, minW: 4 },
-    { i: "sys-database", x: 0, y: 114, w: 6, h: 12, minW: 3 },
-    { i: "sys-errors", x: 0, y: 126, w: 6, h: 15, minW: 4 },
-  ],
-};
-
-  const openLink = (key: EntityKey) => (
-    <Button variant="ghost" size="sm" asChild>
-      <Link href={PATH[key]}>
-        Открыть
-        <ArrowRight data-icon="inline-end" />
-      </Link>
-    </Button>
-  );
+  const tile = (
+    key: string,
+    entity: EntityKey,
+    icon: ReactNode,
+    color: string,
+    value: number,
+    detail: string,
+    label = ENTITIES[entity].label,
+  ): DashboardWidget => ({
+    key,
+    minW: 2,
+    node: (
+      <StatTile
+        href={PATH[entity]}
+        icon={icon}
+        color={color}
+        value={value}
+        label={label}
+        detail={detail}
+      />
+    ),
+  });
 
   const widgets: DashboardWidget[] = [
+    tile("tile-teachers", "teacher", <UsersRound />, "#3b82f6", teachersTotal, `с кураторством: ${curators}`),
+    tile(
+      "tile-students",
+      "student",
+      <GraduationCap />,
+      "#10b981",
+      studentsTotal,
+      `активных: ${studentsTotal - studentsArchived}`,
+    ),
+    tile(
+      "tile-groups",
+      "group",
+      <Users />,
+      "#8b5cf6",
+      groupsTotal,
+      `действующих: ${groupsTotal - groupsGraduated}`,
+    ),
+    tile("tile-classes", "class", <CalendarDays />, "#f59e0b", classesTotal, `впереди: ${classesUpcoming}`),
+    tile("tile-disciplines", "discipline", <BookOpen />, "#f43f5e", disciplinesTotal, "предметы и закрепление"),
+    tile("tile-departments", "department", <Building2 />, "#06b6d4", count("department") ?? 0, "кафедры по деканатам"),
+    tile("tile-deaneries", "deanery", <Landmark />, "#84cc16", count("deanery") ?? 0, "деканаты факультетов"),
+    tile(
+      "tile-archive",
+      "student",
+      <Archive />,
+      "#64748b",
+      studentsArchived,
+      `групп выпущено: ${groupsGraduated}`,
+      "Архив",
+    ),
     {
-      key: "cmp-teachers",
-      minW: 3,
-      node: (
-        <ProgressCard
-          title="Преподаватели"
-          icon={<UsersRound />}
-          value={curators}
-          max={Math.max(1, teachersTotal)}
-          label="с кураторством"
-          detail={`без кураторства: ${teachersTotal - curators}`}
-          color="#3b82f6"
-          segments={16}
-          action={openLink("teacher")}
-        />
-      ),
-    },
-    {
-      key: "cmp-students",
-      minW: 3,
-      node: (
-        <ProgressCard
-          title="Студенты"
-          icon={<GraduationCap />}
-          value={studentsWithAbsences}
-          max={Math.max(1, studentsTotal)}
-          label="с пропусками"
-          detail={`без пропусков: ${studentsTotal - studentsWithAbsences}`}
-          color="#10b981"
-          segments={16}
-          action={openLink("student")}
-        />
-      ),
-    },
-    {
-      key: "cmp-groups",
-      minW: 3,
-      node: (
-        <ProgressCard
-          title="Группы"
-          icon={<Users />}
-          value={groupsOverloaded}
-          max={Math.max(1, groupsTotal)}
-          label="с >20 пропусков за неделю"
-          detail={`всего групп: ${groupsTotal}`}
-          color="#8b5cf6"
-          segments={16}
-          action={openLink("group")}
-        />
-      ),
-    },
-    {
-      key: "cmp-classes",
-      minW: 3,
-      node: (
-        <ProgressCard
-          title="Занятия"
-          icon={<CalendarDays />}
-          value={classesTotalCount}
-          max={maxCount}
-          label="всего"
-          detail="пары расписания"
-          color="#f59e0b"
-          segments={16}
-          action={openLink("class")}
-        />
-      ),
+      key: "quick-actions",
+      minW: 4,
+      node: <QuickActions items={ADMIN_ACTIONS} className="h-full shadow-sm" />,
     },
     {
       key: "chart-months",
@@ -356,32 +311,6 @@ const DEFAULT_LAYOUTS: ResponsiveLayouts<"lg" | "md"> = {
       ),
     },
     {
-      key: "summary",
-      minW: 4,
-      node: (
-        <PaymentSummaryCard
-          className="h-full shadow-sm"
-          color="#f59e0b"
-          metricLabel="Пар в расписании"
-          value={classesTotal}
-          progress={Math.round((classesUpcoming / Math.max(1, classesTotal)) * 100)}
-          progressLabel={`${classesUpcoming} впереди`}
-          legend={[
-            { label: "Будущие пары" },
-            { label: "Прошедшие", color: "var(--muted)" },
-          ]}
-          title="Учебные данные системы"
-          rows={[
-            { label: "Преподавателей", value: count("teacher") ?? 0 },
-            { label: "Студентов", value: `${count("student") ?? 0}` },
-            { label: "Групп", value: count("group") ?? 0 },
-            { label: "Дисциплин", value: disciplinesTotal },
-          ]}
-          action={{ label: "Все пары расписания", href: "/classes" }}
-        />
-      ),
-    },
-    {
       key: "heatmap",
       minW: 4,
       node: (
@@ -396,38 +325,6 @@ const DEFAULT_LAYOUTS: ResponsiveLayouts<"lg" | "md"> = {
           deltaLabel="к предыдущим 4 неделям"
           chartClassName="mx-auto w-full max-w-sm"
         />
-      ),
-    },
-    {
-      key: "sections",
-      minW: 4,
-      node: (
-        <Card size="sm" className="h-full">
-          <CardHeader>
-            <CardTitle>Разделы</CardTitle>
-            <CardDescription>Справочники и расписание</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ItemGroup className="gap-1">
-              {SECTION_CARDS.map(({ key, desc, icon: Icon }) => (
-                <Item key={key} variant="outline" size="sm" asChild>
-                  <Link href={PATH[key]}>
-                    <ItemMedia className="size-8 rounded-lg bg-muted">
-                      <Icon className="size-4" />
-                    </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>{ENTITIES[key].label}</ItemTitle>
-                      <ItemDescription>{desc}</ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      <ArrowRight className="size-4 text-muted-foreground" />
-                    </ItemActions>
-                  </Link>
-                </Item>
-              ))}
-            </ItemGroup>
-          </CardContent>
-        </Card>
       ),
     },
     {
@@ -449,23 +346,11 @@ const DEFAULT_LAYOUTS: ResponsiveLayouts<"lg" | "md"> = {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="flex-1">
-          <h1 className="text-xl font-semibold">Обзор</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Управление учебными данными системы учёта посещаемости.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {QUICK_LINKS.map(({ href, label, icon: Icon }) => (
-            <Button key={href} variant="outline" size="sm" asChild>
-              <Link href={href}>
-                <Icon data-icon="inline-start" />
-                {label}
-              </Link>
-            </Button>
-          ))}
-        </div>
+      <div>
+        <h1 className="text-xl font-semibold">Обзор</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Управление учебными данными системы учёта посещаемости.
+        </p>
       </div>
 
       {res.errors && (
@@ -475,7 +360,7 @@ const DEFAULT_LAYOUTS: ResponsiveLayouts<"lg" | "md"> = {
       )}
 
       <DashboardGrid
-        storageKey="admin:v2"
+        storageKey="admin:v3"
         defaultLayouts={DEFAULT_LAYOUTS}
         widgets={widgets}
       />
