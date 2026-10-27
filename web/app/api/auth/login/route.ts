@@ -11,7 +11,7 @@ import { AuthUser, startSession } from "@/lib/session";
 const FIND_USER = `
 query ByEmail($email: String!) {
   app_user(where: { email: { _eq: $email } }, limit: 1) {
-    id email role password_hash
+    id email role deanery_id password_hash
     teacher { name }
   }
 }`;
@@ -27,6 +27,7 @@ interface UserRow {
   id: number;
   email: string;
   role: string;
+  deanery_id: number | null;
   /** NULL у преподавателя, который вошёл по ключу и ещё не задал пароль */
   password_hash: string | null;
   teacher: { name: string } | null;
@@ -106,6 +107,7 @@ export async function POST(req: NextRequest) {
     id: row.id,
     email: row.email,
     role: row.role as Role,
+    deaneryId: row.deanery_id ?? undefined,
     name: row.teacher?.name ?? null,
   };
 

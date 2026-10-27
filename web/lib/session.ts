@@ -22,6 +22,8 @@ export interface AuthUser {
   email: string;
   role: Role;
   name: string | null;
+  /** Деканат роли DEAN_ADMIN (ADR-001); у остальных ролей отсутствует. */
+  deaneryId?: number;
   /** аватар профиля: у преподавателя из `teacher`, у остальных из `app_user`.
    * Необязателен — часть мест входа собирает AuthUser без запроса аватара. */
   avatar?: string | null;
@@ -100,7 +102,7 @@ export async function startSession(user: AuthUser, meta: { ua?: string; ip?: str
   });
   assertOk(created, "создание сессии");
 
-  await writeCookies(issueAccessToken(user.id, user.role), token);
+  await writeCookies(issueAccessToken(user.id, user.role, user.deaneryId), token);
 }
 
 /** Ротация refresh-токена: старый отзывается, выдаётся новая пара токенов. */
@@ -163,12 +165,13 @@ async function loadUser(userId: number): Promise<AuthUser | null> {
       role: string;
       avatar: string | null;
       name: string | null;
+      deanery_id: number | null;
       teacher: { name: string; avatar: string | null } | null;
     }[];
   }>(
     `query User($id: Int!) {
       app_user(where: { id: { _eq: $id } }, limit: 1) {
-        id email role avatar name
+        id email role avatar name deanery_id
         teacher { name avatar }
       }
     }`,
@@ -184,6 +187,7 @@ async function loadUser(userId: number): Promise<AuthUser | null> {
     // ФИО преподавателя живёт в teacher, администратора — в app_user.name
     name: row.teacher?.name ?? row.name,
     avatar: row.teacher?.avatar ?? row.avatar ?? null,
+    deaneryId: row.deanery_id ?? undefined,
   };
 }
 
