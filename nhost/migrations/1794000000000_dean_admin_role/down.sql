@@ -1,6 +1,8 @@
 -- Откат ADR-001. Восстанавливает структуру, но не данные: учётки DEAN_ADMIN
 -- удаляются (прецедент — 1793696000000_drop_login_code); группы теряют
--- привязку к деканату.
+-- привязку к деканату. Relationships study_group.deanery и class.teacher
+-- откатываются отдельно (scripts/apply_relationships.py + nhost/metadata),
+-- иначе metadata останется со ссылками на снятые колонки.
 
 DELETE FROM "auth_session" WHERE "user_id" IN (SELECT "id" FROM "app_user" WHERE "role" = 'DEAN_ADMIN');
 DELETE FROM "app_user" WHERE "role" = 'DEAN_ADMIN';
