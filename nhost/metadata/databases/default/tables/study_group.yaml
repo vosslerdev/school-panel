@@ -5,6 +5,9 @@ object_relationships:
   - name: curator
     using:
       foreign_key_constraint_on: curator_id
+  - name: deanery
+    using:
+      foreign_key_constraint_on: deanery_id
 array_relationships:
   - name: disciplines
     using:
