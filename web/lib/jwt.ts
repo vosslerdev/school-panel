@@ -38,7 +38,10 @@ function sign(data: string): string {
   return createHmac("sha256", secret()).update(data).digest("base64url");
 }
 
-/** Выпускает access-токен с hasura-claims для роли пользователя. */
+/**
+ * Выпускает access-токен с hasura-claims для роли пользователя.
+ * @param deaneryId обязателен для роли DEAN_ADMIN (иначе выпущенный токен не пройдёт проверку).
+ */
 export function issueAccessToken(userId: number, role: Role, deaneryId?: number): string {
   const now = Math.floor(Date.now() / 1000);
   const hasura: Record<string, string | string[]> = {
@@ -65,6 +68,7 @@ export function issueAccessToken(userId: number, role: Role, deaneryId?: number)
 /**
  * Проверяет подпись и срок access-токена.
  * Возвращает claims или null; ошибки не логируются и не различаются.
+ * DEAN_ADMIN обязан иметь положительный deaneryId, прочие роли — не иметь.
  */
 export function verifyAccessToken(token: string): AccessTokenClaims | null {
   const parts = token.split(".");
@@ -96,11 +100,17 @@ export function verifyAccessToken(token: string): AccessTokenClaims | null {
   }
 
   const deaneryRaw = hasura?.["x-hasura-deanery-id"];
-  const deaneryId =
+  const deaneryNum =
     typeof deaneryRaw === "string" && deaneryRaw !== "" ? Number(deaneryRaw) : undefined;
+  const deaneryId =
+    deaneryNum !== undefined &&
+    Number.isSafeInteger(deaneryNum) &&
+    deaneryNum > 0 &&
+    String(deaneryNum) === deaneryRaw
+      ? deaneryNum
+      : undefined;
   // DEAN_ADMIN без деканата и чужая роль с деканатом — повреждённый токен
   if ((role === "DEAN_ADMIN") !== (deaneryId !== undefined)) return null;
-  if (deaneryId !== undefined && (!Number.isInteger(deaneryId) || deaneryId <= 0)) return null;
 
   return { sub: claims.sub, role, iat: Number(claims.iat) || now, exp: claims.exp, deaneryId };
 }
