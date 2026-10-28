@@ -261,7 +261,7 @@ The pre-commit hook and GitHub Actions run `pnpm check` for the web client. Ther
 
 ## Current development status
 
-- The web package version is `1.62.0`.
+- The web package version is `1.63.0`.
 - The main teacher and global-administrator workflows are implemented.
 - The `DEAN_ADMIN` role is under active implementation on the `feat/dean-admin-role` branch. It includes deanery-scoped academic administration, own profile, users, alerts, audit, devices, access keys, accounts, scoped Excel import, and creation of deanery administrators.
 - Deanery assignment on groups is temporarily nullable during migration. The second phase must make it mandatory after existing groups are assigned.

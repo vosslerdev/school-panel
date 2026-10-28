@@ -302,7 +302,18 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
   );
 
   const optionsFor = useMemo(
-    () => (f: FieldConfig) => options[f.refEntity!] ?? [],
+    () => (f: FieldConfig) => {
+      const items = options[f.refEntity!] ?? [];
+      if (f.refEntity !== "discipline") return items;
+      return items.map((o) => {
+        const row = o as Option & {
+          group?: { name?: string } | null;
+          teacher?: { name?: string } | null;
+        };
+        const context = [row.group?.name, row.teacher?.name].filter(Boolean).join(" · ");
+        return { ...o, label: context ? `${o.label} · ${context}` : o.label };
+      });
+    },
     [options],
   );
 
