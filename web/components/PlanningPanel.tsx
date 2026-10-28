@@ -139,14 +139,25 @@ export function PlanningPanel({
 
   const days = useMemo(() => groupByDay(items ?? []), [items]);
 
+  // «Человеческая» сводка формы и быстрые даты для чипов.
+  const todayIso = localIso(new Date());
+  const tomorrowIso = localIso(new Date(Date.now() + 86_400_000));
+  const subjectLabel = subjects.find((s) => String(s.id) === form.discipline_id)?.label;
+  const summary = subjectLabel
+    ? `${subjectLabel} · ${dayLabel(form.date)}, ${form.time_start}–${form.time_end}` +
+      (form.room ? `, ауд. ${form.room}` : "")
+    : null;
+  const lessonHours = [1, 2, 3] as const;
+  const activeHours = minutesBetween(form.time_start, form.time_end);
+
   return (
     <div className="grid gap-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Планирование</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Запишите пары, которые нужно добавить в расписание: укажите предмет с группой, дату,
-            время и аудиторию. Пара сразу появится в календаре — отметки посещаемости ставятся там же.
+            Выберите предмет и группу, укажите день и аудиторию — пара сразу появится
+            в календаре. Отметки посещаемости ставятся там же.
           </p>
         </div>
         {canSwitchTeacher && teachers.length > 0 && (
@@ -170,71 +181,131 @@ export function PlanningPanel({
 
       <Card>
         <CardContent className="grid gap-4 p-5">
-          {/* Адаптивная сетка: на телефоне всё в одну колонку, от 420px — по
-              две клетки, от lg — плотный ряд с фиксированными колонками.
-              Кнопка на узких экранах на всю ширину и не разъезжается. */}
-          <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_auto] lg:items-end">
-            <div className="col-span-full grid gap-1.5 lg:col-span-1">
-              <Label htmlFor="plan-subject">Предмет и группа</Label>
-              <Select
-                value={form.discipline_id}
-                onValueChange={(value) => setForm((f) => ({ ...f, discipline_id: value }))}
-              >
-                <SelectTrigger id="plan-subject" className="w-full rounded-full">
-                  <SelectValue placeholder="— выберите пару «предмет · группа» —" />
-                </SelectTrigger>
-                <SelectContent>
-                  {subjects.map((s) => (
-                    <SelectItem key={s.id} value={String(s.id)}>
-                      {s.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="col-span-full grid gap-1.5 lg:col-span-1">
-              <Label htmlFor="plan-teacher">Преподаватель пары</Label>
-              <Select
-                value={form.teacher_id || String(current)}
-                onValueChange={(v) => setForm((f) => ({ ...f, teacher_id: v === String(current) ? "" : v }))}
-              >
-                <SelectTrigger id="plan-teacher" className="w-full rounded-full">
-                  <SelectValue placeholder={pairTeachers.length ? "— выберите —" : "нет преподавателей"} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={String(current)}>
-                    {pairTeachers.find((t) => String(t.id) === String(current))?.name ?? `Преподаватель #${current}`}
-                  </SelectItem>
-                  {pairTeachers
-                    .filter((t) => String(t.id) !== String(current))
-                    .map((t) => (
+          {/* Форма как диалог: «что и для кого» → «когда и где» → сводка обычным языком.
+              Ряды на flex-wrap: на любой ширине поля переносятся на новую строку,
+              а не налезают друг на друга, как в прежней 7-колоночной сетке. */}
+          <div className="grid gap-4">
+            <div className="flex items-center gap-2">
+            <span className="flex size-5 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
+              1
+            </span>
+            <span className="text-sm font-medium">Что и для кого</span>
+          </div>
+          <div
+            className={`grid gap-3 min-[420px]:grid-cols-2 ${
+              canSwitchTeacher
+                ? "lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.6fr)_minmax(0,1fr)]"
+                : "lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"
+            }`}
+          >
+            {canSwitchTeacher && teachers.length > 0 && (
+              <div className="grid gap-1.5">
+                <Label htmlFor="plan-owner">Преподаватель плана</Label>
+                <Select value={String(current)} onValueChange={(value) => setCurrent(Number(value))}>
+                  <SelectTrigger id="plan-owner" className="w-full rounded-full">
+                    <SelectValue placeholder="— выберите преподавателя —" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {teachers.map((t) => (
                       <SelectItem key={t.id} value={String(t.id)}>
-                        {t.name}
+                        {t.label}
                       </SelectItem>
                     ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {form.teacher_id && form.teacher_id !== String(current) && (
-              <div className="col-span-full grid gap-1.5">
-                <Label htmlFor="plan-reason">
-                  Причина замены <span className="text-destructive">*</span>
-                </Label>
-                <Input
-                  id="plan-reason"
-                  value={form.substitution_reason}
-                  maxLength={200}
-                  placeholder="болезнь, отпуск и т.п. — обязательно"
-                  onChange={(e) => setForm((f) => ({ ...f, substitution_reason: e.target.value }))}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && form.discipline_id && form.substitution_reason.trim()) void submit();
-                  }}
-                  className="rounded-full"
-                />
+                  </SelectContent>
+                </Select>
               </div>
             )}
-            <div className="grid w-44 gap-1.5">
+              <div className="grid gap-1.5">
+                <Label htmlFor="plan-subject">Предмет и группа</Label>
+                <Select
+                  value={form.discipline_id}
+                  onValueChange={(value) => setForm((f) => ({ ...f, discipline_id: value }))}
+                >
+                  <SelectTrigger id="plan-subject" className="w-full rounded-full">
+                    <SelectValue placeholder="— выберите пару «предмет · группа» —" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {subjects.map((s) => (
+                      <SelectItem key={s.id} value={String(s.id)}>
+                        {s.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="plan-teacher">Преподаватель пары</Label>
+                <Select
+                  value={form.teacher_id || String(current)}
+                  onValueChange={(v) => setForm((f) => ({ ...f, teacher_id: v === String(current) ? "" : v }))}
+                >
+                  <SelectTrigger id="plan-teacher" className="w-full rounded-full">
+                    <SelectValue placeholder={pairTeachers.length ? "— выберите —" : "нет преподавателей"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={String(current)}>
+                      {pairTeachers.find((t) => String(t.id) === String(current))?.name ?? `Преподаватель #${current}`}
+                    </SelectItem>
+                    {pairTeachers
+                      .filter((t) => String(t.id) !== String(current))
+                      .map((t) => (
+                        <SelectItem key={t.id} value={String(t.id)}>
+                          {t.name}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {form.teacher_id && form.teacher_id !== String(current) && (
+                <div className="col-span-full grid gap-1.5">
+                  <Label htmlFor="plan-reason">
+                    Причина замены <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="plan-reason"
+                    value={form.substitution_reason}
+                    maxLength={200}
+                    placeholder="болезнь, отпуск и т.п. — обязательно"
+                    onChange={(e) => setForm((f) => ({ ...f, substitution_reason: e.target.value }))}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && form.discipline_id && form.substitution_reason.trim()) void submit();
+                    }}
+                    className="rounded-full"
+                  />
+                </div>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+            <span className="flex size-5 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
+              2
+            </span>
+            <span className="text-sm font-medium">Когда и где</span>
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="grid w-full gap-1.5 min-[420px]:w-44">
               <Label htmlFor="plan-date">Дата</Label>
+              <div className="flex gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={form.date === todayIso ? "secondary" : "outline"}
+                  className="h-8 flex-1 rounded-full px-3"
+                  aria-pressed={form.date === todayIso}
+                  onClick={() => setForm((f) => ({ ...f, date: todayIso }))}
+                >
+                  Сегодня
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={form.date === tomorrowIso ? "secondary" : "outline"}
+                  className="h-8 flex-1 rounded-full px-3"
+                  aria-pressed={form.date === tomorrowIso}
+                  onClick={() => setForm((f) => ({ ...f, date: tomorrowIso }))}
+                >
+                  Завтра
+                </Button>
+              </div>
               <DatePicker
                 id="plan-date"
                 value={form.date}
@@ -242,7 +313,7 @@ export function PlanningPanel({
                 className="rounded-full"
               />
             </div>
-            <div className="grid w-28 gap-1.5">
+            <div className="grid w-full gap-1.5 min-[420px]:w-28">
               <Label htmlFor="plan-start">Начало</Label>
               <Input
                 id="plan-start"
@@ -253,7 +324,7 @@ export function PlanningPanel({
                 className="rounded-full"
               />
             </div>
-            <div className="grid w-28 gap-1.5">
+            <div className="grid w-full gap-1.5 min-[420px]:w-28">
               <Label htmlFor="plan-end">Конец</Label>
               <Input
                 id="plan-end"
@@ -264,7 +335,26 @@ export function PlanningPanel({
                 className="rounded-full"
               />
             </div>
-            <div className="grid w-36 gap-1.5">
+            <div className="grid gap-1.5">
+              <span className="text-xs text-muted-foreground">Длительность</span>
+              <div className="flex gap-1.5">
+                {lessonHours.map((n) => (
+                  <Button
+                    key={n}
+                    type="button"
+                    size="sm"
+                    variant={activeHours === n * 45 ? "secondary" : "outline"}
+                    className="h-8 rounded-full px-3"
+                    aria-pressed={activeHours === n * 45}
+                    title={`Конец = начало + ${n * 45} минут`}
+                    onClick={() => setForm((f) => ({ ...f, time_end: addMinutes(f.time_start, n * 45) }))}
+                  >
+                    {n} ак. ч
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <div className="grid w-full gap-1.5 min-[420px]:w-36">
               <Label htmlFor="plan-room">Аудитория</Label>
               <Input
                 id="plan-room"
@@ -278,8 +368,21 @@ export function PlanningPanel({
                 className="rounded-full"
               />
             </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/60 px-4 py-3">
+            <p className="min-w-0 flex-1 text-sm">
+              {summary ? (
+                <>
+                  Готово к добавлению: <span className="font-medium">{summary}</span>
+                </>
+              ) : (
+                <span className="text-muted-foreground">
+                  Выберите предмет и группу — остальное подставится само.
+                </span>
+              )}
+            </p>
             <Button
-              className="col-span-full h-9 w-full self-end lg:col-span-1 lg:w-auto"
+              className="h-9 rounded-full"
               onClick={() => void submit()}
               disabled={
                 saving ||
@@ -292,8 +395,9 @@ export function PlanningPanel({
               }
             >
               {saving ? <Spinner data-icon="inline-start" /> : <CalendarPlus data-icon="inline-start" />}
-              Добавить
+              Добавить пару
             </Button>
+          </div>
           </div>
           {subjects.length === 0 && (
             <p className="text-sm text-muted-foreground">
@@ -324,6 +428,8 @@ export function PlanningPanel({
               <CardContent className="grid gap-1 p-3">
                 <div className="flex items-baseline gap-2 px-2 pb-1 pt-1">
                   <span className="text-sm font-medium">{dayLabel(day.date)}</span>
+                  {day.date === todayIso && <Badge>сегодня</Badge>}
+                  {day.date === tomorrowIso && <Badge variant="secondary">завтра</Badge>}
                   <span className="text-xs text-muted-foreground">
                     {day.items.length} {plural(day.items.length, "пара", "пары", "пар")}
                   </span>
@@ -332,7 +438,7 @@ export function PlanningPanel({
                   {day.items.map((c) => (
                     <li
                       key={c.id}
-                      className="grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg px-2 py-1.5 hover:bg-muted/40"
+                      className="group grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg px-2 py-1.5 hover:bg-muted/40"
                     >
                       <span className="tabular-nums text-sm text-muted-foreground">
                         {c.time_start}–{c.time_end}
@@ -359,7 +465,7 @@ export function PlanningPanel({
                           }
                           aria-label="Убрать пару"
                           onClick={() => setRemoving(c)}
-                          className="size-8 text-muted-foreground hover:text-destructive"
+                          className="size-8 text-muted-foreground opacity-60 transition-opacity hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
                         >
                           <Trash2 className="size-4" />
                         </Button>
@@ -419,6 +525,23 @@ function errText(res: { errors?: { message: string }[] }): string {
 }
 
 /** Группирует список по дате: пары одного дня идут подряд. */
+// Локальная дата в ISO (YYYY-MM-DD) — без UTC-сдвига поздним вечером.
+function localIso(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function addMinutes(hhmm: string, minutes: number): string {
+  const [h, m] = hhmm.split(":").map(Number);
+  const total = (((h * 60 + m + minutes) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
+function minutesBetween(from: string, to: string): number {
+  const [fh, fm] = from.split(":").map(Number);
+  const [th, tm] = to.split(":").map(Number);
+  return th * 60 + tm - (fh * 60 + fm);
+}
+
 function groupByDay(items: PlannedClass[]): { date: string; items: PlannedClass[] }[] {
   const map = new Map<string, PlannedClass[]>();
   for (const c of items) {

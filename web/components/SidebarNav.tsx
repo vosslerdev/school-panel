@@ -116,29 +116,42 @@ const NAV: NavGroup[] = [
 const ROLE_LABEL: Record<Role, string> = {
   ADMIN: "панель администратора",
   TEACHER: "кабинет преподавателя",
+  DEAN_ADMIN: "администратор деканата",
 };
 
-/** Пункты, доступные преподавателю: администратору показываем все. */
+/** Навигация администратора: все разделы; «Обзор» сворачивается в «Систему». */
+function adminGroups(): NavGroup[] {
+  // У администратора «Дашборд» (состояние системы и метрики любого
+  // преподавателя) переезжает в группу «Система» — отдельной группы
+  // «Обзор» больше нет.
+  const dashboard = NAV.flatMap((g) => g.items).find((i) => i.href === "/workspace");
+  const out: NavGroup[] = [];
+  for (const g of NAV) {
+    if (g.title === "Преподавателю") {
+      const rest = g.items.filter((i) => i.href !== "/workspace");
+      if (rest.length) out.push({ ...g, items: rest });
+      continue;
+    }
+    if (g.title === "Система" && dashboard) {
+      out.push({ ...g, items: [dashboard, ...g.items] });
+      continue;
+    }
+    out.push(g);
+  }
+  return out;
+}
+
+/** Пункты по роли: администратору показываем все. */
 function visibleGroups(role: Role): NavGroup[] {
   if (role === "ADMIN") {
-    // У администратора «Дашборд» (состояние системы и метрики любого
-    // преподавателя) переезжает в группу «Система» — отдельной группы
-    // «Обзор» больше нет.
-    const dashboard = NAV.flatMap((g) => g.items).find((i) => i.href === "/workspace");
-    const out: NavGroup[] = [];
-    for (const g of NAV) {
-      if (g.title === "Преподавателю") {
-        const rest = g.items.filter((i) => i.href !== "/workspace");
-        if (rest.length) out.push({ ...g, items: rest });
-        continue;
-      }
-      if (g.title === "Система" && dashboard) {
-        out.push({ ...g, items: [dashboard, ...g.items] });
-        continue;
-      }
-      out.push(g);
-    }
-    return out;
+    return adminGroups();
+  }
+  if (role === "DEAN_ADMIN") {
+    // как у ADMIN, но управление деканатами — глобальная структура (ADR-001);
+    // «Кафедры» остаются: permissions скоупят их своим деканатом
+    return adminGroups()
+      .map((g) => ({ ...g, items: g.items.filter((i) => i.href !== "/deaneries") }))
+      .filter((g) => g.items.length > 0);
   }
   if (role === "TEACHER") {
     return NAV.filter((g) => g.title !== "Данные" && g.title !== "Доступ" && g.title !== "Система");

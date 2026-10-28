@@ -10,6 +10,7 @@
     python3 scripts/create_user.py --email admin --role ADMIN
     python3 scripts/create_user.py --email ivanov --role TEACHER \
         --teacher --name "Иванов Иван Иванович"
+    python3 scripts/create_user.py --email dean1 --role DEAN_ADMIN --deanery 1
     python3 scripts/create_user.py --email admin --reset
 
 Студентов этим скриптом создавать нельзя: учётных записей у студентов нет
@@ -85,16 +86,16 @@ query Find($email: String!) {
 """
 
 UPDATE = """
-mutation Update($id: Int!, $hash: String!, $role: String!) {
-  update_app_user(where: { id: { _eq: $id } }, _set: { password_hash: $hash, role: $role }) {
+mutation Update($id: Int!, $hash: String!, $role: String!, $deanery: Int) {
+  update_app_user(where: { id: { _eq: $id } }, _set: { password_hash: $hash, role: $role, deanery_id: $deanery }) {
     returning { id }
   }
 }
 """
 
 INSERT_USER = """
-mutation Insert($email: String!, $hash: String!, $role: String!) {
-  insert_app_user(objects: [{ email: $email, password_hash: $hash, role: $role }]) {
+mutation Insert($email: String!, $hash: String!, $role: String!, $deanery: Int) {
+  insert_app_user(objects: [{ email: $email, password_hash: $hash, role: $role, deanery_id: $deanery }]) {
     returning { id email role }
   }
 }
@@ -112,11 +113,25 @@ mutation Insert($id: Int!, $name: String!) {
 def main() -> None:
     parser = argparse.ArgumentParser(description="Создание пользователя системы учёта посещаемости")
     parser.add_argument("--email", required=True, help="имя ящика (домен @%s подставится)" % EMAIL_DOMAIN)
-    parser.add_argument("--role", default="ADMIN", choices=["ADMIN", "TEACHER"])
+    parser.add_argument("--role", default="ADMIN", choices=["ADMIN", "TEACHER", "DEAN_ADMIN"])
+    parser.add_argument("--deanery", default=None, help="деканат роли DEAN_ADMIN: id или точное имя")
     parser.add_argument("--name", default=None, help="ФИО профиля (преподавателя)")
     parser.add_argument("--teacher", action="store_true", help="Создать профиль преподавателя")
     parser.add_argument("--reset", action="store_true", help="Сбросить пароль существующего")
     args = parser.parse_args()
+
+    if args.role == "DEAN_ADMIN" and not args.deanery:
+        parser.error("для роли DEAN_ADMIN укажите --deanery (id или имя)")
+
+    # деканат роли: id или точное имя из справочника → id
+    deanery_id = None
+    if args.role == "DEAN_ADMIN":
+        key = args.deanery.strip()
+        where = "{ id: { _eq: %d } }" % int(key) if key.isdigit() else '{ name: { _eq: "%s" } }' % key
+        rows = graphql("query { deanery(where: %s, limit: 1) { id name } }" % where, {})["deanery"]
+        if not rows:
+            raise SystemExit("деканат не найден: " + args.deanery)
+        deanery_id = rows[0]["id"]
 
     email = full_email(args.email)
     password = getpass.getpass(f"Пароль для {email}: ")
@@ -132,12 +147,12 @@ def main() -> None:
         if not args.reset:
             raise SystemExit(f"Пользователь {email} уже существует (id={existing[0]['id']}); укажите --reset")
         user_id = existing[0]["id"]
-        graphql(UPDATE, {"id": user_id, "hash": password_hash, "role": args.role})
+        graphql(UPDATE, {"id": user_id, "hash": password_hash, "role": args.role, "deanery": deanery_id})
         print(f"пароль и роль обновлены: {email} (id={user_id})")
     else:
-        row = graphql(INSERT_USER, {"email": email, "hash": password_hash, "role": args.role})[
-            "insert_app_user"
-        ]["returning"][0]
+        row = graphql(
+            INSERT_USER, {"email": email, "hash": password_hash, "role": args.role, "deanery": deanery_id}
+        )["insert_app_user"]["returning"][0]
         user_id = row["id"]
         print(f"создан: {email} (id={user_id}, роль {row['role']})")
 

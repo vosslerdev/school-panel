@@ -32,6 +32,10 @@ RELATIONSHIPS = [
     ("array", "deanery", "departments", {"foreign_key_constraint_on": {"table": {"schema": "public", "name": "department"}, "columns": ["deanery_id"]}}),
     # куратор группы: преподаватель, ведущий состав группы (решение владельца)
     ("object", "study_group", "curator", {"foreign_key_constraint_on": "curator_id"}),
+    # ADR-001: группа принадлежит деканату — фильтры скоупа DEAN_ADMIN
+    ("object", "study_group", "deanery", {"foreign_key_constraint_on": "deanery_id"}),
+    # ADR-001: назначенный замещающий преподаватель пары — фильтр class.teacher
+    ("object", "class", "teacher", {"foreign_key_constraint_on": "teacher_id"}),
     # device_invitation.teacher: приглашение указывает на преподавателя,
     # имя нужно админскому списку устройств и bind-ответу мобильного клиента
     ("object", "device_invitation", "teacher", {"foreign_key_constraint_on": "teacher_id"}),

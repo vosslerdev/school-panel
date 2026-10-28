@@ -420,7 +420,7 @@ export function AllUsersList({
   const [expanded, setExpanded] = useState<number[]>([]);
   const [profile, setProfile] = useState<ProfileCard | null>(null);
   const [addOpen, setAddOpen] = useState(false);
-  const all = counts.ADMIN + counts.TEACHER;
+  const all = counts.ADMIN + counts.TEACHER + counts.DEAN_ADMIN;
   const adminsFull = counts.ADMIN >= maxAdmins;
 
   const toggle = (id: number) =>
@@ -429,6 +429,7 @@ export function AllUsersList({
   const filters: { role: Role | "ALL"; label: string; count: number }[] = [
     { role: "ALL", label: "Все", count: all },
     { role: "ADMIN", label: "Администраторы", count: counts.ADMIN },
+    { role: "DEAN_ADMIN", label: "Админы деканатов", count: counts.DEAN_ADMIN },
     { role: "TEACHER", label: "Преподаватели", count: counts.TEACHER },
   ];
 

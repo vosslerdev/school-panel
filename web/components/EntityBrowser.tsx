@@ -4,7 +4,6 @@ import { ChevronLeft, ChevronRight, Copy, Pencil, Plus, RotateCcw, Search, Trash
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "@/components/ui/toast";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
 import { Card } from "@/components/ui/card";
@@ -71,6 +70,55 @@ type FormValues = Record<string, string>;
 
 const NONE = "__none__";
 const ALL = "__all__";
+
+// Мягкая палитра «аватаров» строк: индекс — хеш названия, поэтому цвет
+// стабилен между рендерами; фон с /15 читаем и в тёмной теме.
+const ROW_ACCENT = [
+  "bg-red-500/15 text-red-600 dark:text-red-400",
+  "bg-orange-500/15 text-orange-600 dark:text-orange-400",
+  "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+  "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+  "bg-teal-500/15 text-teal-600 dark:text-teal-400",
+  "bg-sky-500/15 text-sky-600 dark:text-sky-400",
+  "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+  "bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-400",
+] as const;
+
+function rowAccent(seed: string): string {
+  let hash = 0;
+  for (const ch of seed) hash = (hash * 31 + ch.charCodeAt(0)) % 9973;
+  return ROW_ACCENT[hash % ROW_ACCENT.length];
+}
+
+function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "—";
+  return (words[0][0] + (words[1]?.[0] ?? "")).toUpperCase();
+}
+
+// Вторая строка под названием: первая связь (группа/деканат/кафедра)
+// плюс краткое текстовое поле — например «ИВТ-21 · ауд. 214».
+function rowSubtitle(cfg: (typeof ENTITIES)[EntityKey], row: Row): string {
+  const parts: string[] = [];
+  const ref = cfg.fields.find((f) => f.type === "select" && f.refEntity);
+  if (ref?.refEntity) {
+    const v = row[relName(ref)];
+    if (v && typeof v === "object") {
+      const label = String(
+        (v as Record<string, unknown>)[ENTITIES[ref.refEntity].labelField] ?? "",
+      );
+      if (label) parts.push(label);
+    }
+  }
+  for (const f of cfg.fields) {
+    if (parts.length >= 2) break;
+    if (f.name === cfg.labelField || f.type === "select" || f.type === "enum") continue;
+    const v = row[f.name];
+    if (v === null || v === undefined || v === "") continue;
+    parts.push(String(v));
+  }
+  return parts.join(" · ");
+}
 
 export function EntityBrowser({ entity }: { entity: EntityKey }) {
   const cfg = ENTITIES[entity];
@@ -356,16 +404,19 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
         </div>
       )}
 
-      <Card className="overflow-hidden py-0">
+      <Card className="max-h-[calc(100vh-14rem)] overflow-y-auto py-0">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-16">ID</TableHead>
               {cfg.fields.map((f) => (
-                <TableHead key={f.name}>{f.label}</TableHead>
+                <TableHead key={f.name} className="sticky top-0 z-10 bg-background">
+                  {f.label}
+                </TableHead>
               ))}
-              {cfg.userLinked && <TableHead>Учётная запись</TableHead>}
-              <TableHead className="w-44" />
+              {cfg.userLinked && (
+                <TableHead className="sticky top-0 z-10 bg-background">Учётная запись</TableHead>
+              )}
+              <TableHead className="sticky top-0 z-10 bg-background w-20" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -397,7 +448,7 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
                       </EmptyDescription>
                     </EmptyHeader>
                     <Button
-                      variant="outline"
+                      variant="default"
                       size="sm"
                       type="button"
                       onClick={openCreate}
@@ -410,40 +461,69 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
                 </TableCell>
               </TableRow>
             ) : (
-              rows.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell>
-                    <Badge variant="secondary">{row.id}</Badge>
-                  </TableCell>
-                  {cfg.fields.map((f) => (
-                    <TableCell key={f.name}>{cellValue(f, row)}</TableCell>
-                  ))}
-                  {cfg.userLinked && (
-                    <TableCell className="text-muted-foreground">
-                      {row.user && typeof row.user === "object"
-                        ? String((row.user as Record<string, unknown>).email ?? "—")
-                        : "—"}
-                    </TableCell>
-                  )}
-                  <TableCell>
-                    <div className="flex justify-end gap-1.5">
-                      <Button variant="outline" size="sm" type="button" onClick={() => openEdit(row)}>
-                        <Pencil data-icon="inline-start" />
-                        Изменить
-                      </Button>
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        type="button"
-                        onClick={() => void remove(row)}
-                      >
-                        <Trash2 data-icon="inline-start" />
-                        Удалить
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))
+              rows.map((row) => {
+                  const primary = String(row[cfg.labelField] ?? "");
+                  const subtitle = rowSubtitle(cfg, row);
+                  return (
+                    <TableRow key={row.id} className="group">
+                      {cfg.fields.map((f) =>
+                        f.name === cfg.labelField ? (
+                          <TableCell key={f.name} className="max-w-80">
+                            <div className="flex items-center gap-3">
+                              <span
+                                className={`flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${rowAccent(primary)}`}
+                                aria-hidden
+                              >
+                                {initials(primary)}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="truncate font-medium">{primary}</div>
+                                {subtitle && (
+                                  <div className="truncate text-xs text-muted-foreground">
+                                    {subtitle}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </TableCell>
+                        ) : (
+                          <TableCell key={f.name}>{cellValue(f, row)}</TableCell>
+                        ),
+                      )}
+                      {cfg.userLinked && (
+                        <TableCell className="text-muted-foreground">
+                          {row.user && typeof row.user === "object"
+                            ? String((row.user as Record<string, unknown>).email ?? "—")
+                            : "—"}
+                        </TableCell>
+                      )}
+                      <TableCell>
+                        <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            type="button"
+                            className="size-8 p-0 text-muted-foreground"
+                            aria-label="Изменить"
+                            onClick={() => openEdit(row)}
+                          >
+                            <Pencil className="size-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            type="button"
+                            className="size-8 p-0 text-muted-foreground hover:text-destructive"
+                            aria-label="Удалить"
+                            onClick={() => void remove(row)}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
             )}
           </TableBody>
         </Table>
@@ -462,7 +542,7 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
             Назад
           </Button>
           <ButtonGroupText className="tabular-nums">
-            Страница {page + 1} из {pages}
+            {total === 0 ? "Нет записей" : `Показано ${page * PAGE_SIZE + 1}–${Math.min((page + 1) * PAGE_SIZE, total)} из ${total}`}
           </ButtonGroupText>
           <Button
             variant="outline"
@@ -486,18 +566,26 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
               void save();
             }}
           >
-            <div>
-              <h2 className="text-base font-semibold">
-                {creating ? `Новый: ${cfg.title}` : `Изменить: ${cfg.title} #${editing!.id}`}
-              </h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">
-                Поля со звёздочкой обязательны
-              </p>
+            <div className="flex items-center gap-3">
+              <span
+                className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${rowAccent(cfg.label)}`}
+                aria-hidden
+              >
+                {creating ? <Plus className="size-4" /> : <Pencil className="size-4" />}
+              </span>
+              <div>
+                <h2 className="text-base font-semibold">
+                  {creating ? `Новый: ${cfg.title}` : `Изменить: ${cfg.title} #${editing!.id}`}
+                </h2>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  Поля со звёздочкой обязательны
+                </p>
+              </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {creating && cfg.userLinked && (
                 <>
-                  <div className="grid gap-1.5">
+                  <div className="grid gap-1.5 sm:col-span-2 lg:col-span-3">
                     <Label htmlFor="new-email">
                       Корпоративная почта<span className="text-destructive"> *</span>
                     </Label>
@@ -527,7 +615,7 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
                 </>
               )}
               {cfg.fields.map((f) => (
-                <div key={f.name} className="grid gap-1.5">
+                <div key={f.name} className={`grid gap-1.5${f.name === cfg.labelField ? " sm:col-span-2 lg:col-span-3" : ""}`}>
                   <Label>
                     {f.label}
                     {f.required && <span className="text-destructive"> *</span>}
@@ -580,7 +668,7 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
                 {formError}
               </div>
             )}
-            <div className="flex gap-2">
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button type="submit" disabled={saving}>
                 {saving && <Spinner data-icon="inline-start" />}
                 {saving ? "Сохраняем…" : "Сохранить"}

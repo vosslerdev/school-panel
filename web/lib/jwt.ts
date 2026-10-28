@@ -7,7 +7,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 // Своя реализация на node:crypto вместо jsonwebtoken: проверка подписи —
 // три строки, лишняя зависимость в проекте не нужна.
 
-export type Role = "ADMIN" | "TEACHER";
+export type Role = "ADMIN" | "TEACHER" | "DEAN_ADMIN";
 
 export const ACCESS_TOKEN_TTL_SEC = 15 * 60;
 
@@ -18,6 +18,8 @@ export interface AccessTokenClaims {
   role: Role;
   iat: number;
   exp: number;
+  /** Деканат роли DEAN_ADMIN; у ADMIN и TEACHER отсутствует. */
+  deaneryId?: number;
 }
 
 function secret(): string {
@@ -36,19 +38,26 @@ function sign(data: string): string {
   return createHmac("sha256", secret()).update(data).digest("base64url");
 }
 
-/** Выпускает access-токен с hasura-claims для роли пользователя. */
-export function issueAccessToken(userId: number, role: Role): string {
+/**
+ * Выпускает access-токен с hasura-claims для роли пользователя.
+ * @param deaneryId обязателен для роли DEAN_ADMIN (иначе выпущенный токен не пройдёт проверку).
+ */
+export function issueAccessToken(userId: number, role: Role, deaneryId?: number): string {
   const now = Math.floor(Date.now() / 1000);
+  const hasura: Record<string, string | string[]> = {
+    "x-hasura-default-role": role,
+    "x-hasura-allowed-roles": [role],
+    "x-hasura-user-id": String(userId),
+  };
+  if (deaneryId !== undefined) {
+    hasura["x-hasura-deanery-id"] = String(deaneryId);
+  }
   const payload = {
     sub: String(userId),
     iat: now,
     exp: now + ACCESS_TOKEN_TTL_SEC,
     typ: "access",
-    [HASURA_CLAIMS]: {
-      "x-hasura-default-role": role,
-      "x-hasura-allowed-roles": [role],
-      "x-hasura-user-id": String(userId),
-    },
+    [HASURA_CLAIMS]: hasura,
   };
   const signingInput = `${b64url(JSON.stringify({ alg: "HS256", typ: "JWT" }))}.${b64url(
     JSON.stringify(payload),
@@ -59,6 +68,7 @@ export function issueAccessToken(userId: number, role: Role): string {
 /**
  * Проверяет подпись и срок access-токена.
  * Возвращает claims или null; ошибки не логируются и не различаются.
+ * DEAN_ADMIN обязан иметь положительный deaneryId, прочие роли — не иметь.
  */
 export function verifyAccessToken(token: string): AccessTokenClaims | null {
   const parts = token.split(".");
@@ -80,11 +90,27 @@ export function verifyAccessToken(token: string): AccessTokenClaims | null {
   if (typeof claims.exp !== "number" || claims.exp <= now) return null;
   if (claims.typ !== "access") return null;
 
-  const hasura = claims[HASURA_CLAIMS] as { "x-hasura-default-role"?: unknown } | undefined;
+  const hasura = claims[HASURA_CLAIMS] as Record<string, unknown> | undefined;
   const role = hasura?.["x-hasura-default-role"];
-  if (typeof claims.sub !== "string" || (role !== "ADMIN" && role !== "TEACHER")) {
+  if (
+    typeof claims.sub !== "string" ||
+    (role !== "ADMIN" && role !== "TEACHER" && role !== "DEAN_ADMIN")
+  ) {
     return null;
   }
 
-  return { sub: claims.sub, role, iat: Number(claims.iat) || now, exp: claims.exp };
+  const deaneryRaw = hasura?.["x-hasura-deanery-id"];
+  const deaneryNum =
+    typeof deaneryRaw === "string" && deaneryRaw !== "" ? Number(deaneryRaw) : undefined;
+  const deaneryId =
+    deaneryNum !== undefined &&
+    Number.isSafeInteger(deaneryNum) &&
+    deaneryNum > 0 &&
+    String(deaneryNum) === deaneryRaw
+      ? deaneryNum
+      : undefined;
+  // DEAN_ADMIN без деканата и чужая роль с деканатом — повреждённый токен
+  if ((role === "DEAN_ADMIN") !== (deaneryId !== undefined)) return null;
+
+  return { sub: claims.sub, role, iat: Number(claims.iat) || now, exp: claims.exp, deaneryId };
 }

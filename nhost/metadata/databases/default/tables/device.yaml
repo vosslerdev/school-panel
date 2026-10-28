@@ -25,6 +25,15 @@ select_permissions:
       columns: "*"
       filter: {}
       allow_aggregations: true
+  - role: DEAN_ADMIN
+    permission:
+      columns: "*"
+      filter:
+        teacher:
+          department:
+            deanery_id:
+              _eq: X-Hasura-Deanery-Id
+      allow_aggregations: true
   - role: TEACHER
     permission:
       columns: "*"
