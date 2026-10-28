@@ -119,3 +119,10 @@ delete_permissions:
   - role: ADMIN
     permission:
       filter: {}
+  - role: DEAN_ADMIN
+    permission:
+      filter:
+        teacher:
+          department:
+            deanery_id:
+              _eq: X-Hasura-Deanery-Id
