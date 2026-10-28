@@ -11,7 +11,7 @@ import { getSession } from "@/lib/session";
 
 export async function POST(req: NextRequest) {
   const session = await getSession();
-  if (!session || session.role !== "ADMIN") {
+  if (!session || (session.role !== "ADMIN" && session.role !== "DEAN_ADMIN")) {
     return NextResponse.json({ errors: [{ message: "Доступ только для администратора" }] }, { status: 403 });
   }
 
@@ -58,10 +58,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ errors: [{ message: "Нет записей для импорта" }] });
   }
 
+  // ADR-001: создаваемые группы привязываются к деканату. DEAN_ADMIN — только
+  // свой (значению из клиента доверять нельзя), ADMIN выбирает в UI.
+  const deaneryId = session.role === "DEAN_ADMIN" ? session.deaneryId : Number(body.deaneryId);
+  if (!deaneryId || !Number.isInteger(deaneryId)) {
+    return NextResponse.json({ errors: [{ message: "Укажите деканат для создаваемых групп" }] });
+  }
+
   try {
     const result = await applyImport({
       classes: body.classes,
       createTeachers: Array.isArray(body.create_teachers) ? body.create_teachers : [],
+      deaneryId,
     });
     await writeAudit(sessionActor(session), {
       action: "import",

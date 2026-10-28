@@ -115,6 +115,9 @@ export interface ApplyInput {
   /** Преподаватели, отмеченные в предпросмотре: имя — ровно как в файле,
    *  учётная запись без входа по паролю (вход — по ключу выдачи доступа). */
   createTeachers: { name: string; email: string }[];
+  /** ADR-001: деканат для создаваемых групп — DEAN_ADMIN всегда свой
+   *  (маршрут берёт его из сессии), ADMIN выбирает в UI. */
+  deaneryId: number;
 }
 
 export interface ApplyResult {
@@ -128,7 +131,7 @@ export interface ApplyResult {
   credentials: { name: string; email: string; password: string }[];
 }
 
-export async function applyImport({ classes, createTeachers }: ApplyInput): Promise<ApplyResult> {
+export async function applyImport({ classes, createTeachers, deaneryId }: ApplyInput): Promise<ApplyResult> {
   const groups = await fetchRows("study_group");
   const teachers = await fetchRows("teacher");
   const groupByName = new Map(groups.map((g) => [norm(g.name), g]));
@@ -230,10 +233,10 @@ export async function applyImport({ classes, createTeachers }: ApplyInput): Prom
     if (!gid) {
       const year = c.group_year ?? 2000 + (parseInt(c.group_name, 10) % 100 || 0);
       const res = await gqlAdmin<{ row: Row }>(
-        `mutation I($name: String!, $year: Int!) {
-  row: insert_study_group_one(object: { name: $name, year: $year }) { id name }
+        `mutation I($name: String!, $year: Int!, $deanery: Int!) {
+  row: insert_study_group_one(object: { name: $name, year: $year, deanery_id: $deanery }) { id name }
 }`,
-        { name: c.group_name, year },
+        { name: c.group_name, year, deanery: deaneryId },
       );
       if (res.errors || !res.data) {
         throw new Error(res.errors?.[0].message ?? "Ошибка создания группы");

@@ -1,16 +1,18 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, FileSpreadsheet, Loader2, Sparkles, TriangleAlert, Upload } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ClassesTable } from "@/components/import/ClassesTable";
 import { GroupsCard, MissingTeachersCard, SkippedCard, SplitsCard } from "@/components/import/ImportCards";
 import { ImportResult, ImportStats } from "@/components/import/ImportStats";
 import type { ApplyResult, PreviewData } from "@/components/import/shared";
+import type { Option } from "@/lib/entities";
 
 /** Импорт расписания деканата: загрузка файла → предпросмотр → импорт. */
 export function ImportSchedule() {
@@ -21,6 +23,22 @@ export function ImportSchedule() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
+  // ADR-001: создаваемые группы привязываются к деканату. ADMIN выбирает его
+  // здесь; DEAN_ADMIN сервер игнорирует и берёт свой из сессии.
+  const [deaneries, setDeaneries] = useState<Option[]>([]);
+  const [deaneryId, setDeaneryId] = useState("");
+
+  useEffect(() => {
+    void fetch("/api/entities/deanery", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "options", ref: "deanery" }),
+    })
+      .then((r) => r.json())
+      .then((r: { data?: { items: Option[] } }) => {
+        if (r.data) setDeaneries(r.data.items);
+      });
+  }, []);
 
   /** Строка идёт в импорт, если преподаватель найден или отмечен к добавлению. */
   const importableCount = useMemo(() => {
@@ -73,6 +91,7 @@ export function ImportSchedule() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "apply",
+        deaneryId: Number(deaneryId),
         classes: preview.classes,
         create_teachers: Object.entries(decisions)
           .filter(([, v]) => v.checked)
@@ -155,6 +174,18 @@ export function ImportSchedule() {
             <Button type="button" variant="outline" disabled={busy} onClick={() => fileRef.current?.click()}>
               <Upload /> Выбрать файл
             </Button>
+            <Select value={deaneryId} onValueChange={setDeaneryId}>
+              <SelectTrigger className="w-56" aria-label="Деканат новых групп">
+                <SelectValue placeholder="Деканат новых групп" />
+              </SelectTrigger>
+              <SelectContent>
+                {deaneries.map((d) => (
+                  <SelectItem key={d.id} value={String(d.id)}>
+                    {d.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             {preview && (
               <Button type="button" disabled={busy || importableCount === 0} onClick={() => void apply()}>
                 {busy ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} Импортировать{" "}
