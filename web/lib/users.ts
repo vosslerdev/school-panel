@@ -243,34 +243,55 @@ const EMAIL_TAKEN = `
   }`;
 
 const INSERT_USER = `
-  mutation InsertUser($email: String!, $hash: String!) {
-    insert_app_user(objects: [{ email: $email, password_hash: $hash, role: "ADMIN" }]) {
+  mutation InsertUser($email: String!, $hash: String!, $role: String!, $deanery: Int) {
+    insert_app_user(objects: [{ email: $email, password_hash: $hash, role: $role, deanery_id: $deanery }]) {
       returning { id email }
     }
+  }`;
+
+const DEANERY_BY_ID = `
+  query Deanery($id: Int!) {
+    items: deanery(where: { id: { _eq: $id } }, limit: 1) { id }
   }`;
 
 export type CreateAdminResult = { ok: true; id: number; email: string } | { ok: false; message: string };
 
 /**
- * Заводит ещё одну учётную запись администратора. Пароль задаёт тот, кто
- * создаёт, и передаёт его новому администратору из рук в руки: сброс пароля
- * учётной записи ADMIN в веб-клиенте закрыт (делает скрипт
- * `scripts/create_user.py --reset`).
+ * Заводит учётную запись администратора: глобального (ADMIN) или, с
+ * `deaneryId`, администратора деканата (DEAN_ADMIN, ADR-001 — видит только
+ * свой деканат). Пароль задаёт тот, кто создаёт, и передаёт его новому
+ * администратору из рук в руки: сброс пароля в веб-клиенте закрыт (делает
+ * скрипт `scripts/create_user.py --reset`).
  */
 export async function createAdmin(
   email: string,
   password: string,
+  opts: { deaneryId?: number } = {},
   run: Runner = gql,
 ): Promise<CreateAdminResult> {
-  const admins = await run<{
-    items: { id: number; email: string }[];
-    total: { aggregate: { count: number } };
-  }>(ADMINS_QUERY, { limit: MAX_ADMINS + 1 });
-  if (admins.errors) {
-    return { ok: false, message: `не удалось проверить список администраторов: ${admins.errors.map((e) => e.message).join("; ")}` };
-  }
-  if ((admins.data?.total.aggregate.count ?? 0) >= MAX_ADMINS) {
-    return { ok: false, message: `Администраторов уже ${MAX_ADMINS} — больше завести нельзя` };
+  const deaneryId = opts.deaneryId ?? null;
+  const role: Role = deaneryId === null ? "ADMIN" : "DEAN_ADMIN";
+
+  // лимит — про глобальных администраторов: админ деканата полного доступа
+  // не получает, их число естественно ограничено числом деканатов
+  if (role === "ADMIN") {
+    const admins = await run<{
+      items: { id: number; email: string }[];
+      total: { aggregate: { count: number } };
+    }>(ADMINS_QUERY, { limit: MAX_ADMINS + 1 });
+    if (admins.errors) {
+      return { ok: false, message: `не удалось проверить список администраторов: ${admins.errors.map((e) => e.message).join("; ")}` };
+    }
+    if ((admins.data?.total.aggregate.count ?? 0) >= MAX_ADMINS) {
+      return { ok: false, message: `Администраторов уже ${MAX_ADMINS} — больше завести нельзя` };
+    }
+  } else {
+    // деканат проверяем заранее: нарушение FK из Constellation приходит
+    // без текста (AGENTS.md п.7) — так у формы будет понятное сообщение
+    const found = await run<{ items: { id: number }[] }>(DEANERY_BY_ID, { id: deaneryId });
+    if (found.errors || (found.data?.items.length ?? 0) === 0) {
+      return { ok: false, message: "Деканат не найден" };
+    }
   }
 
   const taken = await run<{ items: { id: number; email: string }[] }>(EMAIL_TAKEN, { email });
@@ -284,6 +305,8 @@ export async function createAdmin(
   const res = await run<{ insert_app_user: { returning: { id: number; email: string }[] } }>(INSERT_USER, {
     email,
     hash: hashPassword(password),
+    role,
+    deanery: deaneryId,
   });
   if (res.errors) {
     // Нарушение уникальности приходит как «internal server error» без текста

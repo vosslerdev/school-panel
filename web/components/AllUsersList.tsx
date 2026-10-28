@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -34,6 +34,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { toast } from "@/components/ui/toast";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Pager } from "@/components/Pager";
 import { UserProfileDialog } from "@/components/UserProfileDialog";
@@ -46,6 +47,7 @@ import {
   RoleBadge,
 } from "@/components/people-primitives";
 import { COMPANY_EMAIL_SUFFIX, withCompanyDomain } from "@/lib/company";
+import type { Option } from "@/lib/entities";
 import type { UserCard } from "@/lib/users";
 import type { ProfileCard } from "@/lib/teacher";
 import type { Role } from "@/lib/jwt";
@@ -58,8 +60,9 @@ function filterHref(role: Role | "ALL", q: string): string {
   return qs ? `/admin/users?${qs}` : "/admin/users";
 }
 
-/** Создание ещё одной учётной записи администратора. Пароль задаёт тот, кто
- *  создаёт: новый администратор входит им по почте, а сбросить его пароль в
+/** Создание учётной записи администратора: глобальной или привязанной к
+ *  деканату (ADR-001, роль DEAN_ADMIN). Пароль задаёт тот, кто создаёт:
+ *  новый администратор входит им по почте, а сбросить его пароль в
  *  веб-клиенте нельзя (делает `scripts/create_user.py --reset`), поэтому
  *  подтверждение в форме обязательно. */
 function AddAdminDialog({
@@ -78,14 +81,37 @@ function AddAdminDialog({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
+  const [scope, setScope] = useState<"global" | "deanery">("global");
+  const [deaneries, setDeaneries] = useState<Option[]>([]);
+  const [deaneryId, setDeaneryId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  // справочник деканатов нужен только для варианта «по деканату» —
+  // подгружаем при первом его выборе
+  useEffect(() => {
+    if (!open || scope !== "deanery" || deaneries.length > 0) return;
+    void fetch("/api/entities/deanery", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "options", ref: "deanery" }),
+    })
+      .then((r) => r.json())
+      .then((r: { data?: { items: Option[] } }) => {
+        if (r.data) setDeaneries(r.data.items);
+      });
+  }, [open, scope, deaneries.length]);
+
+  /** лимит действует только на глобальных администраторов */
+  const globalFull = limitReached && scope === "global";
 
   const close = () => {
     onOpenChange(false);
     setEmail("");
     setPassword("");
     setRepeat("");
+    setScope("global");
+    setDeaneryId("");
     setError("");
   };
 
@@ -94,13 +120,21 @@ function AddAdminDialog({
       setError("Пароли не совпадают");
       return;
     }
+    if (scope === "deanery" && deaneryId === "") {
+      setError("Выберите деканат");
+      return;
+    }
     setBusy(true);
     setError("");
     const res = await fetch("/api/admins", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       // домен компании дописывается сам, если введено только имя ящика
-      body: JSON.stringify({ email: withCompanyDomain(email), password }),
+      body: JSON.stringify({
+        email: withCompanyDomain(email),
+        password,
+        ...(scope === "deanery" ? { deaneryId: Number(deaneryId) } : {}),
+      }),
     }).then((r) => r.json());
     setBusy(false);
     if (res.errors || !res.ok) {
@@ -108,7 +142,7 @@ function AddAdminDialog({
       return;
     }
     toast({
-      message: "Администратор создан",
+      message: scope === "deanery" ? "Администратор деканата создан" : "Администратор создан",
       state: "success",
       description: `${res.data.email} — передайте пароль новому администратору`,
     });
@@ -122,9 +156,10 @@ function AddAdminDialog({
         <DialogHeader>
           <DialogTitle>Новый администратор</DialogTitle>
           <DialogDescription>
-            Учётная запись с правами администратора: полный доступ к данным, импорт и выгрузка.
-            Пароль задаётся здесь и показывается один раз — передайте его новому администратору,
-            сменить его в веб-клиенте нельзя. Всего администраторов может быть не больше {maxAdmins}.
+            Глобальный администратор получает полный доступ к данным, импорт и выгрузку, администратор
+            деканата работает только с данными своего деканата (ADR-001). Пароль задаётся здесь и
+            показывается один раз — передайте его новому администратору, сменить его в веб-клиенте
+            нельзя. Глобальных администраторов может быть не больше {maxAdmins}.
           </DialogDescription>
         </DialogHeader>
 
@@ -169,8 +204,53 @@ function AddAdminDialog({
             Пароль — не меньше 8 символов. Домен {COMPANY_EMAIL_SUFFIX} подставится сам, если ввести
             только имя ящика.
           </p>
+          <div className="grid gap-1.5">
+            <Label>Права</Label>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button
+                type="button"
+                variant={scope === "global" ? "default" : "outline"}
+                aria-pressed={scope === "global"}
+                onClick={() => setScope("global")}
+                className="h-auto flex-col items-start gap-0.5 px-3 py-2 text-left"
+              >
+                <span className="text-sm font-medium">Глобальный</span>
+                <span className="text-xs opacity-75">Полный доступ ко всем данным</span>
+              </Button>
+              <Button
+                type="button"
+                variant={scope === "deanery" ? "default" : "outline"}
+                aria-pressed={scope === "deanery"}
+                onClick={() => setScope("deanery")}
+                className="h-auto flex-col items-start gap-0.5 px-3 py-2 text-left"
+              >
+                <span className="flex items-center gap-1.5 text-sm font-medium">
+                  <Landmark className="size-3.5" />
+                  По деканату
+                </span>
+                <span className="text-xs opacity-75">Только свой деканат</span>
+              </Button>
+            </div>
+          </div>
+          {scope === "deanery" && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="admin-deanery">Деканат</Label>
+              <Select value={deaneryId} onValueChange={setDeaneryId}>
+                <SelectTrigger id="admin-deanery">
+                  <SelectValue placeholder="Выберите деканат" />
+                </SelectTrigger>
+                <SelectContent>
+                  {deaneries.map((d) => (
+                    <SelectItem key={d.id} value={String(d.id)}>
+                      {d.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           {error !== "" && <p className="text-sm text-destructive">{error}</p>}
-          {limitReached && (
+          {globalFull && (
             <p className="flex items-start gap-2 rounded-xl border border-border/70 bg-muted/50 p-3 text-sm">
               <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
               <span className="text-muted-foreground">
@@ -185,7 +265,12 @@ function AddAdminDialog({
           <Button variant="outline" onClick={close} disabled={busy}>
             Отмена
           </Button>
-          <Button onClick={() => void submit()} disabled={busy || limitReached || email === "" || password === ""}>
+          <Button
+            onClick={() => void submit()}
+            disabled={
+              busy || globalFull || email === "" || password === "" || (scope === "deanery" && deaneryId === "")
+            }
+          >
             {busy ? <Spinner data-icon="inline-start" /> : <UserPlus data-icon="inline-start" />}
             Создать
           </Button>
@@ -448,16 +533,13 @@ export function AllUsersList({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* диалог открыт всегда, даже когда глобальных админов предел:
+              администратора деканата завести ещё можно */}
           <Button
             type="button"
             variant="outline"
             onClick={() => setAddOpen(true)}
-            disabled={adminsFull}
-            title={
-              adminsFull
-                ? `Администраторов уже ${maxAdmins} — больше завести нельзя`
-                : "Создать ещё одну учётную запись администратора"
-            }
+            title="Создать учётную запись администратора — глобального или для деканата"
           >
             <UserPlus data-icon="inline-start" />
             Администратор
