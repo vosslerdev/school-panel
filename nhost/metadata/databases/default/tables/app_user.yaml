@@ -2,6 +2,9 @@ table:
   name: app_user
   schema: public
 object_relationships:
+  - name: deanery
+    using:
+      foreign_key_constraint_on: deanery_id
   - name: teacher
     using:
       manual_configuration:

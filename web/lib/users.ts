@@ -29,6 +29,8 @@ export interface UserCard {
   place: string | null;
   /** непосредственный руководитель преподавателя */
   superior: string | null;
+  /** деканат учётки DEAN_ADMIN (ADR-001); у остальных ролей null */
+  deaneryName: string | null;
 }
 
 export interface UserQuery {
@@ -59,6 +61,7 @@ interface UserRow {
   avatar: string | null;
   bio: string | null;
   gift_prefs: string | null;
+  deanery: { name: string } | null;
   teacher: {
     name: string;
     avatar: string | null;
@@ -77,6 +80,7 @@ interface UserRow {
 const USER_QUERY = `
   items: app_user(where: $where, order_by: { id: asc }, limit: $limit, offset: $offset) {
     id email role name avatar bio gift_prefs
+    deanery { name }
     teacher {
       name avatar bio gift_prefs phone position office academic_degree academic_title
       department { name }
@@ -187,6 +191,7 @@ function toCard(u: UserRow): UserCard {
       academicTitle: u.teacher.academic_title,
       place: u.teacher.department?.name ?? null,
       superior: u.teacher.superior?.name ?? null,
+      deaneryName: null,
     };
   }
   return {
@@ -205,6 +210,7 @@ function toCard(u: UserRow): UserCard {
     academicTitle: null,
     place: null,
     superior: null,
+    deaneryName: u.deanery?.name ?? null,
   };
 }
 

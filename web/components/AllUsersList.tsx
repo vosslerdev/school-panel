@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Gift,
+  Landmark,
   LayoutGrid,
   List,
   Mail,
@@ -213,6 +214,7 @@ function toProfileCard(user: UserCard): ProfileCard {
     academicTitle: user.academicTitle,
     place: user.place,
     superior: user.superior,
+    deanery: user.deaneryName,
   };
 }
 
@@ -247,7 +249,7 @@ function UserCardView({
   open: boolean;
   index: number;
 }) {
-  const subtitle = user.position ?? user.place ?? ROLE_LABEL[user.role];
+  const subtitle = user.position ?? user.place ?? user.deaneryName ?? ROLE_LABEL[user.role];
   return (
     <Card
       style={{ animationDelay: `${Math.min(index, 11) * 45}ms` }}
@@ -291,6 +293,7 @@ function UserCardView({
               {user.office ? ` · каб. ${user.office}` : ""}
             </PersonChip>
           )}
+          {user.deaneryName && <PersonChip icon={Landmark}>{user.deaneryName}</PersonChip>}
         </div>
 
         {user.bio && (
@@ -368,6 +371,7 @@ function UserRowView({
             {user.office ? ` · каб. ${user.office}` : ""}
           </PersonChip>
         )}
+        {user.deaneryName && <PersonChip icon={Landmark}>{user.deaneryName}</PersonChip>}
         {user.giftPrefs && (
           <PersonChip icon={Gift}>
             <span className="max-w-40">{user.giftPrefs}</span>

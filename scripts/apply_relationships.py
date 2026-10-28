@@ -50,6 +50,8 @@ RELATIONSHIPS = [
     # user -> профиль: FK на стороне профиля, нужна ручная конфигурация.
     # Связи на student нет: учётных записей у студентов нет (2026-10-15).
     ("object", "app_user", "teacher", {"manual_configuration": {"remote_table": {"schema": "public", "name": "teacher"}, "column_mapping": {"id": "id"}}}),
+    # ADR-001: деканат учётки DEAN_ADMIN — виден в списке пользователей
+    ("object", "app_user", "deanery", {"foreign_key_constraint_on": "deanery_id"}),
     ("array", "study_group", "students", {"foreign_key_constraint_on": {"table": {"schema": "public", "name": "student"}, "columns": ["group_id"]}}),
     ("array", "study_group", "disciplines", {"foreign_key_constraint_on": {"table": {"schema": "public", "name": "discipline"}, "columns": ["group_id"]}}),
     ("array", "teacher", "disciplines", {"foreign_key_constraint_on": {"table": {"schema": "public", "name": "discipline"}, "columns": ["teacher_id"]}}),
