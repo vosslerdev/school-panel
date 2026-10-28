@@ -16,7 +16,8 @@ import { gql, gqlAdmin } from "@/lib/graphql";
 // его роль играет проверенная подпись устройства. Схема совпадает со входом
 // на веб-клиенте: сначала проверяем учётные данные сами, затем обращаемся
 // к данным от имени сервера. Административные сценарии (list, invite,
-// revoke) остаются на роли ADMIN — там JWT есть.
+// revoke) идут от роли ADMIN или DEAN_ADMIN — там JWT есть, и permissions
+// ограничивают DEAN_ADMIN преподавателями его деканата.
 //
 // Особенность Constellation 0.7.1: select с where/limit возвращает МАССИВ
 // (в Hasura при limit: 1 приходит объект), поэтому одиночные строки берём
@@ -110,11 +111,12 @@ export async function createInvitation(teacherId: number): Promise<{ code: strin
 }
 
 export async function revokeDevice(deviceId: number): Promise<void> {
-  const res = await gql(
+  const res = await gql<{ delete_device_by_pk: { id: number } | null }>(
     `mutation R($id: Int!) { delete_device_by_pk(id: $id) { id } }`,
     { id: deviceId },
   );
   if (res.errors) throw new Error(res.errors.map((e) => e.message).join("; "));
+  if (!res.data?.delete_device_by_pk) throw new Error("Устройство не найдено или недоступно");
 }
 
 export interface BindResult {

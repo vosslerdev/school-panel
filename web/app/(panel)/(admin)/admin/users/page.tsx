@@ -5,18 +5,18 @@ import type { Role } from "@/lib/jwt";
 
 export const dynamic = "force-dynamic";
 
-const ROLES: Role[] = ["ADMIN", "TEACHER"];
+const ROLES: Role[] = ["ADMIN", "TEACHER", "DEAN_ADMIN"];
 
-// Все учётные записи: администраторы и преподаватели. Доступно только
-// администратору. Студентов здесь нет — учётные записи им не выдаются
-// (решение владельца 2026-10-15). Поиск, фильтр роли и страницы приходят
-// параметрами: q, role, page.
+// Учётные записи администраторов и преподавателей. ADMIN видит всех,
+// DEAN_ADMIN — пользователей своего деканата через role permissions.
+// Студентов здесь нет: учётные записи им не выдаются. Поиск, фильтр роли
+// и страницы приходят параметрами: q, role, page.
 export default async function Page({
   searchParams,
 }: {
   searchParams: Promise<{ q?: string; role?: string; page?: string }>;
 }) {
-  await requireRole(["ADMIN"]);
+  const session = await requireRole(["ADMIN", "DEAN_ADMIN"]);
   const params = await searchParams;
   const q = (params.q ?? "").slice(0, 100);
   const role = ROLES.find((r) => r === params.role) ?? "ALL";
@@ -32,6 +32,8 @@ export default async function Page({
       role={role}
       q={q}
       maxAdmins={MAX_ADMINS}
+      actorRole={session.role}
+      actorDeaneryId={session.deaneryId ?? null}
     />
   );
 }

@@ -70,27 +70,33 @@ function AddAdminDialog({
   onOpenChange,
   limitReached,
   maxAdmins,
+  actorRole,
+  actorDeaneryId,
   onCreated,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   limitReached: boolean;
   maxAdmins: number;
+  actorRole: Role;
+  actorDeaneryId: number | null;
   onCreated: () => void;
 }) {
+  const deaneryOnly = actorRole === "DEAN_ADMIN";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
-  const [scope, setScope] = useState<"global" | "deanery">("global");
+  const [scope, setScope] = useState<"global" | "deanery">(deaneryOnly ? "deanery" : "global");
   const [deaneries, setDeaneries] = useState<Option[]>([]);
   const [deaneryId, setDeaneryId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const selectedDeaneryId = deaneryOnly ? String(actorDeaneryId ?? "") : deaneryId;
 
-  // справочник деканатов нужен только для варианта «по деканату» —
-  // подгружаем при первом его выборе
+  // Справочник нужен только глобальному ADMIN для выбора деканата.
+  // DEAN_ADMIN получает деканат из своей сессии и список не загружает.
   useEffect(() => {
-    if (!open || scope !== "deanery" || deaneries.length > 0) return;
+    if (deaneryOnly || !open || scope !== "deanery" || deaneries.length > 0) return;
     void fetch("/api/entities/deanery", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -100,17 +106,17 @@ function AddAdminDialog({
       .then((r: { data?: { items: Option[] } }) => {
         if (r.data) setDeaneries(r.data.items);
       });
-  }, [open, scope, deaneries.length]);
+  }, [deaneryOnly, open, scope, deaneries.length]);
 
   /** лимит действует только на глобальных администраторов */
-  const globalFull = limitReached && scope === "global";
+  const globalFull = !deaneryOnly && limitReached && scope === "global";
 
   const close = () => {
     onOpenChange(false);
     setEmail("");
     setPassword("");
     setRepeat("");
-    setScope("global");
+    setScope(deaneryOnly ? "deanery" : "global");
     setDeaneryId("");
     setError("");
   };
@@ -120,7 +126,7 @@ function AddAdminDialog({
       setError("Пароли не совпадают");
       return;
     }
-    if (scope === "deanery" && deaneryId === "") {
+    if (scope === "deanery" && selectedDeaneryId === "") {
       setError("Выберите деканат");
       return;
     }
@@ -133,7 +139,7 @@ function AddAdminDialog({
       body: JSON.stringify({
         email: withCompanyDomain(email),
         password,
-        ...(scope === "deanery" ? { deaneryId: Number(deaneryId) } : {}),
+        ...(scope === "deanery" ? { deaneryId: Number(selectedDeaneryId) } : {}),
       }),
     }).then((r) => r.json());
     setBusy(false);
@@ -204,50 +210,62 @@ function AddAdminDialog({
             Пароль — не меньше 8 символов. Домен {COMPANY_EMAIL_SUFFIX} подставится сам, если ввести
             только имя ящика.
           </p>
-          <div className="grid gap-1.5">
-            <Label>Права</Label>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Button
-                type="button"
-                variant={scope === "global" ? "default" : "outline"}
-                aria-pressed={scope === "global"}
-                onClick={() => setScope("global")}
-                className="h-auto flex-col items-start gap-0.5 px-3 py-2 text-left"
-              >
-                <span className="text-sm font-medium">Глобальный</span>
-                <span className="text-xs opacity-75">Полный доступ ко всем данным</span>
-              </Button>
-              <Button
-                type="button"
-                variant={scope === "deanery" ? "default" : "outline"}
-                aria-pressed={scope === "deanery"}
-                onClick={() => setScope("deanery")}
-                className="h-auto flex-col items-start gap-0.5 px-3 py-2 text-left"
-              >
-                <span className="flex items-center gap-1.5 text-sm font-medium">
-                  <Landmark className="size-3.5" />
-                  По деканату
-                </span>
-                <span className="text-xs opacity-75">Только свой деканат</span>
-              </Button>
-            </div>
-          </div>
-          {scope === "deanery" && (
+          {deaneryOnly ? (
             <div className="grid gap-1.5">
-              <Label htmlFor="admin-deanery">Деканат</Label>
-              <Select value={deaneryId} onValueChange={setDeaneryId}>
-                <SelectTrigger id="admin-deanery">
-                  <SelectValue placeholder="Выберите деканат" />
-                </SelectTrigger>
-                <SelectContent>
-                  {deaneries.map((d) => (
-                    <SelectItem key={d.id} value={String(d.id)}>
-                      {d.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label>Права</Label>
+              <p className="rounded-xl border border-border/70 bg-muted/50 p-3 text-sm text-muted-foreground">
+                Новая учётная запись получит роль администратора вашего деканата. Глобальный доступ и
+                выбор другого деканата недоступны.
+              </p>
             </div>
+          ) : (
+            <>
+              <div className="grid gap-1.5">
+                <Label>Права</Label>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Button
+                    type="button"
+                    variant={scope === "global" ? "default" : "outline"}
+                    aria-pressed={scope === "global"}
+                    onClick={() => setScope("global")}
+                    className="h-auto flex-col items-start gap-0.5 px-3 py-2 text-left"
+                  >
+                    <span className="text-sm font-medium">Глобальный</span>
+                    <span className="text-xs opacity-75">Полный доступ ко всем данным</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={scope === "deanery" ? "default" : "outline"}
+                    aria-pressed={scope === "deanery"}
+                    onClick={() => setScope("deanery")}
+                    className="h-auto flex-col items-start gap-0.5 px-3 py-2 text-left"
+                  >
+                    <span className="flex items-center gap-1.5 text-sm font-medium">
+                      <Landmark className="size-3.5" />
+                      По деканату
+                    </span>
+                    <span className="text-xs opacity-75">Только свой деканат</span>
+                  </Button>
+                </div>
+              </div>
+              {scope === "deanery" && (
+                <div className="grid gap-1.5">
+                  <Label htmlFor="admin-deanery">Деканат</Label>
+                  <Select value={deaneryId} onValueChange={setDeaneryId}>
+                    <SelectTrigger id="admin-deanery">
+                      <SelectValue placeholder="Выберите деканат" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {deaneries.map((d) => (
+                        <SelectItem key={d.id} value={String(d.id)}>
+                          {d.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+            </>
           )}
           {error !== "" && <p className="text-sm text-destructive">{error}</p>}
           {globalFull && (
@@ -268,7 +286,7 @@ function AddAdminDialog({
           <Button
             onClick={() => void submit()}
             disabled={
-              busy || globalFull || email === "" || password === "" || (scope === "deanery" && deaneryId === "")
+              busy || globalFull || email === "" || password === "" || (scope === "deanery" && selectedDeaneryId === "")
             }
           >
             {busy ? <Spinner data-icon="inline-start" /> : <UserPlus data-icon="inline-start" />}
@@ -492,6 +510,8 @@ export function AllUsersList({
   role,
   q,
   maxAdmins,
+  actorRole,
+  actorDeaneryId,
 }: {
   items: UserCard[];
   total: number;
@@ -503,6 +523,8 @@ export function AllUsersList({
   /** сколько учётных записей администратора допустимо (пропсывает страница:
    *  константа живёт в server-only модуле и в клиент не попадает) */
   maxAdmins: number;
+  actorRole: Role;
+  actorDeaneryId: number | null;
 }) {
   const router = useRouter();
   const [view, setView] = useState<"grid" | "list">("grid");
@@ -517,7 +539,7 @@ export function AllUsersList({
 
   const filters: { role: Role | "ALL"; label: string; count: number }[] = [
     { role: "ALL", label: "Все", count: all },
-    { role: "ADMIN", label: "Администраторы", count: counts.ADMIN },
+    ...(actorRole === "ADMIN" ? [{ role: "ADMIN" as const, label: "Администраторы", count: counts.ADMIN }] : []),
     { role: "DEAN_ADMIN", label: "Админы деканатов", count: counts.DEAN_ADMIN },
     { role: "TEACHER", label: "Преподаватели", count: counts.TEACHER },
   ];
@@ -658,6 +680,8 @@ export function AllUsersList({
         onOpenChange={setAddOpen}
         limitReached={adminsFull}
         maxAdmins={maxAdmins}
+        actorRole={actorRole}
+        actorDeaneryId={actorDeaneryId}
         onCreated={() => router.refresh()}
       />
 

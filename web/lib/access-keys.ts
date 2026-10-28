@@ -161,8 +161,11 @@ export async function listAccessKeys(): Promise<AccessKeyRow[]> {
 }
 
 export async function revokeAccessKey(id: number): Promise<void> {
-  const res = await gql(REVOKE_BY_ID, { id });
+  const res = await gql<{ update_teacher_login_key: { returning: { id: number }[] } }>(REVOKE_BY_ID, { id });
   if (res.errors) throw new Error(res.errors.map((e) => e.message).join("; "));
+  if (!res.data?.update_teacher_login_key.returning.length) {
+    throw new Error("Ключ не найден или недоступен");
+  }
 }
 
 // ---------- проверка ключа при входе ----------
