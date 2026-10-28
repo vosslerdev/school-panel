@@ -12,13 +12,14 @@ import type { Role } from "@/lib/jwt";
 export const ROLE_LABEL: Record<Role, string> = {
   ADMIN: "администратор",
   TEACHER: "преподаватель",
+  DEAN_ADMIN: "администратор деканата",
 };
 
 /** Роль человека на карточке: администратора отличаем плотной плашкой. */
 export function RoleBadge({ role, className }: { role: Role; className?: string }) {
-  const label = role === "ADMIN" ? "админ" : "преподаватель";
+  const label = role === "ADMIN" ? "админ" : role === "DEAN_ADMIN" ? "админ деканата" : "преподаватель";
   return (
-    <Badge variant={role === "ADMIN" ? "default" : "secondary"} className={`text-[10px] ${className ?? ""}`}>
+    <Badge variant={role === "TEACHER" ? "secondary" : "default"} className={`text-[10px] ${className ?? ""}`}>
       {label}
     </Badge>
   );

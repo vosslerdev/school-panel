@@ -147,23 +147,26 @@ async function fetchUserPage(
   return { items: data.items, total: data.total.aggregate.count };
 }
 
-/** Счётчики по ролям: два агрегата одним запросом (group_by на Constellation
+/** Счётчики по ролям: три агрегата одним запросом (group_by на Constellation
  * 0.7.1 нет — см. AGENTS.md п.7, проверено 2026-10-14). */
 async function getRoleCounts(run: Runner): Promise<Record<Role, number>> {
   const data = await must<{
     admin: { aggregate: { count: number } };
     teacher: { aggregate: { count: number } };
+    dean: { aggregate: { count: number } };
   }>(
     await run(
       `query RoleCounts {
   admin: app_user_aggregate(where: { role: { _eq: "ADMIN" } }) { aggregate { count } }
   teacher: app_user_aggregate(where: { role: { _eq: "TEACHER" } }) { aggregate { count } }
+  dean: app_user_aggregate(where: { role: { _eq: "DEAN_ADMIN" } }) { aggregate { count } }
 }`,
     ),
   );
   return {
     ADMIN: data.admin.aggregate.count,
     TEACHER: data.teacher.aggregate.count,
+    DEAN_ADMIN: data.dean.aggregate.count,
   };
 }
 

@@ -22,6 +22,7 @@ import { Role } from "@/lib/jwt";
 const ROLE_LABEL: Record<Role, string> = {
   ADMIN: "администратор",
   TEACHER: "преподаватель",
+  DEAN_ADMIN: "администратор деканата",
 };
 
 function initials(name: string | null, email: string): string {

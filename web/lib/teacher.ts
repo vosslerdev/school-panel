@@ -682,7 +682,7 @@ function escapeLike(value: string): string {
 /** Подробная визитка человека для модального окна «Подробнее». */
 export interface ProfileCard {
   id: number;
-  kind: "TEACHER" | "ADMIN";
+  kind: "TEACHER" | "ADMIN" | "DEAN_ADMIN";
   name: string;
   /** почта входа: у преподавателя закрыта (видит её только администратор) */
   email: string | null;
