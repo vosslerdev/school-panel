@@ -20,8 +20,14 @@ select_permissions:
     permission:
       columns: "*"
       filter:
-        actor_id:
-          _eq: X-Hasura-User-Id
+        actor:
+          _or:
+            - teacher:
+                department:
+                  deanery_id:
+                    _eq: X-Hasura-Deanery-Id
+            - deanery_id:
+                _eq: X-Hasura-Deanery-Id
       allow_aggregations: true
 update_permissions:
   - role: ADMIN

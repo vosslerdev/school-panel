@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ ok: false, errors: [{ message: "Не авторизован" }] }, { status: 401 });
   }
-  if (session.role !== "ADMIN") {
+  if (session.role !== "ADMIN" && session.role !== "DEAN_ADMIN") {
     return NextResponse.json({ ok: false, errors: [{ message: "Недостаточно прав" }] }, { status: 403 });
   }
 

@@ -10,6 +10,14 @@ insert_permissions:
     permission:
       check: {}
       columns: "*"
+  - role: DEAN_ADMIN
+    permission:
+      check:
+        teacher:
+          department:
+            deanery_id:
+              _eq: X-Hasura-Deanery-Id
+      columns: "*"
 select_permissions:
   - role: ADMIN
     permission:
@@ -31,7 +39,27 @@ update_permissions:
       columns: "*"
       filter: {}
       check: {}
+  - role: DEAN_ADMIN
+    permission:
+      columns: "*"
+      filter:
+        teacher:
+          department:
+            deanery_id:
+              _eq: X-Hasura-Deanery-Id
+      check:
+        teacher:
+          department:
+            deanery_id:
+              _eq: X-Hasura-Deanery-Id
 delete_permissions:
   - role: ADMIN
     permission:
       filter: {}
+  - role: DEAN_ADMIN
+    permission:
+      filter:
+        teacher:
+          department:
+            deanery_id:
+              _eq: X-Hasura-Deanery-Id

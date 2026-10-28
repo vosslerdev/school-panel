@@ -147,6 +147,10 @@ DE = {"_eq": "X-Hasura-Deanery-Id"}
 TD = {"department": {"deanery_id": DE}}
 GD = {"group": {"deanery_id": DE}}
 SGD = {"student": GD}
+# Учётная запись принадлежит деканату через кафедру преподавателя или через
+# deanery_id администратора деканата. Используется для пользователей, тикетов
+# и аудита: DEAN_ADMIN — полный администратор внутри своего namespace.
+DU = {"_or": [{"teacher": TD}, {"deanery_id": DE}]}
 # занятие связано с деканатом через группу дисциплины, владельца дисциплины
 # или назначенного замещающего (class.teacher_id). Ветка замещающего —
 # {"teacher": TD}: голый TD на class искал бы несуществующую связь
@@ -162,9 +166,10 @@ DEAN_ADMIN = [
     ("student", "select", GD),
     # свои преподаватели + сквозные: кто ведёт занятия у групп деканата
     ("teacher", "select", {"_or": [TD, {"disciplines": GD}]}),
-    # учётки: своя и своих преподавателей; password_hash не отдаём
-    ("app_user", "select", {"_or": [{"id": ME}, {"teacher": TD}]},
-     ["id", "email", "role", "name", "avatar", "bio", "gift_prefs"]),
+    # своя учётка, преподаватели и администраторы своего деканата;
+    # password_hash не отдаём
+    ("app_user", "select", {"_or": [{"id": ME}, DU]},
+     ["id", "email", "role", "name", "avatar", "bio", "gift_prefs", "deanery_id"]),
     ("teacher_login_key", "select", {"teacher": TD}),
     ("device", "select", {"teacher": TD}),
     ("device_invitation", "select", {"teacher": TD}),
@@ -172,9 +177,10 @@ DEAN_ADMIN = [
     ("class", "select", CLS),
     # полные отчёты: все отметки студентов деканата
     ("status", "select", SGD),
-    ("support_ticket", "select", {"_or": [{"user_id": ME}, {"user": {"teacher": TD}}]}),
-    # журнал действий — только собственные записи
-    ("audit_log", "select", {"actor_id": ME}),
+    ("support_ticket", "select", {"user": DU}),
+    # журнал действий учётных записей деканата; строки без доказуемой
+    # принадлежности к деканату скрыты (fail closed)
+    ("audit_log", "select", {"actor": DU}),
 ]
 
 DEAN_ADMIN_WRITE = [
@@ -188,20 +194,30 @@ DEAN_ADMIN_WRITE = [
     ("student", "insert", GD),
     ("student", "update", GD),
     ("student", "delete", GD),
-    # преподаватели и их учётки — только своих; создаваемая учётка обязана
-    # быть TEACHER (check по колонке role), ADMIN с деканата не выдается
     ("teacher", "insert", TD),
     ("teacher", "update", TD),
     ("teacher", "delete", TD),
-    ("app_user", "insert", {"_and": [{"role": {"_eq": "TEACHER"}}, {"teacher": TD}]},
-     ["email", "password_hash", "password_temporary", "role", "name", "avatar", "bio", "gift_prefs"]),
-    ("app_user", "update", {"_or": [{"id": ME}, {"teacher": TD}]}, ["email"]),
+    # учётки преподавателей и администраторов только своего деканата;
+    # глобального ADMIN создать нельзя
+    ("app_user", "insert", {"_or": [
+        {"_and": [{"role": {"_eq": "TEACHER"}}, {"teacher": TD}]},
+        {"_and": [{"role": {"_eq": "DEAN_ADMIN"}}, {"deanery_id": DE}]},
+    ]}, ["email", "password_hash", "password_temporary", "role", "name", "avatar", "bio", "gift_prefs", "deanery_id"]),
+    ("app_user", "update", {"_or": [{"id": ME}, DU]},
+     ["email", "password_hash", "password_temporary", "name", "avatar", "bio", "gift_prefs"]),
     # удаление учётки своего преподавателя: проверка идёт по связи teacher,
     # поэтому BFF (entities/delete) удаляет учётку ДО строки профиля
     ("app_user", "delete", {"teacher": TD}),
     ("teacher_login_key", "insert", {"teacher": TD}),
     ("teacher_login_key", "update", {"teacher": TD}),
     ("teacher_login_key", "delete", {"teacher": TD}),
+    # приглашения и привязки устройств преподавателей своего деканата
+    ("device", "insert", {"teacher": TD}),
+    ("device", "update", {"teacher": TD}),
+    ("device", "delete", {"teacher": TD}),
+    ("device_invitation", "insert", {"teacher": TD}),
+    ("device_invitation", "update", {"teacher": TD}),
+    ("device_invitation", "delete", {"teacher": TD}),
     # учебный процесс в границах чтения
     ("discipline", "insert", {"_or": [GD, {"teacher": TD}]}),
     ("discipline", "update", {"_or": [GD, {"teacher": TD}]}),
@@ -214,7 +230,7 @@ DEAN_ADMIN_WRITE = [
     ("status", "delete", SGD),
     # тикеты: создать свой, ответить пользователям своего деканата
     ("support_ticket", "insert", {"user_id": ME}, ["user_id", "subject", "body"]),
-    ("support_ticket", "update", {"_or": [{"user_id": ME}, {"user": {"teacher": TD}}]}),
+    ("support_ticket", "update", {"user": DU}),
 ]
 
 # ---------- STUDENT ----------

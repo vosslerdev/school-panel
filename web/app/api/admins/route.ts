@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   if (!session) {
     return NextResponse.json({ errors: [{ message: "Не авторизован" }] }, { status: 401 });
   }
-  if (session.role !== "ADMIN") {
+  if (session.role !== "ADMIN" && session.role !== "DEAN_ADMIN") {
     return NextResponse.json({ errors: [{ message: "Недостаточно прав" }] }, { status: 403 });
   }
 
@@ -37,9 +37,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ errors: [{ message: passwordProblem }] }, { status: 400 });
   }
 
-  // ADR-001: деканат в теле → учётка DEAN_ADMIN, привязанная к нему
+  // Для DEAN_ADMIN деканат определяет только серверная сессия: тело запроса
+  // не может превратить новую учётку в глобального ADMIN или отнести её к
+  // чужому деканату. Для ADMIN деканат в теле означает DEAN_ADMIN, его
+  // отсутствие — глобальную учётку.
   let deaneryId: number | undefined;
-  if (body.deaneryId !== undefined && body.deaneryId !== null && body.deaneryId !== "") {
+  if (session.role === "DEAN_ADMIN") {
+    deaneryId = session.deaneryId;
+    if (!deaneryId) {
+      return NextResponse.json({ errors: [{ message: "В сессии не указан деканат" }] }, { status: 403 });
+    }
+  } else if (body.deaneryId !== undefined && body.deaneryId !== null && body.deaneryId !== "") {
     const id = Number(body.deaneryId);
     if (!Number.isInteger(id) || id <= 0) {
       return NextResponse.json({ errors: [{ message: "Некорректный деканат" }] }, { status: 400 });

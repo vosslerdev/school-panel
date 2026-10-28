@@ -5,6 +5,6 @@ export const dynamic = "force-dynamic";
 
 // Алерты администратора: обращения преподавателей из «Помощи».
 export default async function Page() {
-  await requireRole(["ADMIN"]);
+  await requireRole(["ADMIN", "DEAN_ADMIN"]);
   return <AlertsBoard />;
 }

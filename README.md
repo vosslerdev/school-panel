@@ -158,7 +158,7 @@ Every subsequent mobile request includes a timestamp and a random nonce in the s
 | --- | --- |
 | `ADMIN` | Global administration and access to teacher workspaces. The system allows at most five global administrator accounts. |
 | `TEACHER` | Web and mobile teacher workflows. Reads all groups and absence reports required by the specification; writes only within assigned classes, subjects, profile, and curated groups. |
-| `DEAN_ADMIN` | Deanery-scoped administration, currently being completed; see “Current development status”. |
+| `DEAN_ADMIN` | Full administration within one deanery: academic data, own profile, users, alerts, audit, devices, access keys, and accounts. Cannot create global administrators or access other deaneries. |
 | Students | No login, email, password, or `STUDENT` role. Student profiles are managed by administrators and curators. |
 
 ### Web sessions
@@ -261,11 +261,11 @@ The pre-commit hook and GitHub Actions run `pnpm check` for the web client. Ther
 
 ## Current development status
 
-- The web package version is `1.61.0`.
+- The web package version is `1.62.0`.
 - The main teacher and global-administrator workflows are implemented.
-- The `DEAN_ADMIN` role is under active implementation on the `feat/dean-admin-role` branch. The schema, JWT deanery claim, row-level permissions, panel access, deanery field on groups, scoped Excel import, and account-creation paths are present.
+- The `DEAN_ADMIN` role is under active implementation on the `feat/dean-admin-role` branch. It includes deanery-scoped academic administration, own profile, users, alerts, audit, devices, access keys, accounts, scoped Excel import, and creation of deanery administrators.
 - Deanery assignment on groups is temporarily nullable during migration. The second phase must make it mandatory after existing groups are assigned.
-- Demo deanery administrators and the final end-to-end deanery-scope verification remain part of the rollout. See `docs/adr/001-dean-admin-role.md` and `docs/superpowers/plans/2026-10-27-dean-admin-role.md`.
+- Demo deanery administrators and the remaining end-to-end rollout checks are tracked in `docs/adr/001-dean-admin-role.md` and `docs/superpowers/plans/2026-10-27-dean-admin-role.md`.
 - Additional known work is tracked in `docs/backlog/`: automated smoke tests, database backups, log cleanup, report periods, class archiving, bulk graduation, destructive student deletion, and Zitadel RP-logout.
 
 Constellation 0.7.1 is still alpha software and differs from Hasura in several operators and return shapes. The verified limitations and required query conventions are documented in `AGENTS.md`.

@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
 
   // остальные действия — только администратор
   const session = await getSession();
-  if (!session || session.role !== "ADMIN") {
+  if (!session || (session.role !== "ADMIN" && session.role !== "DEAN_ADMIN")) {
     return NextResponse.json({ errors: [{ message: "Доступ только для администратора" }] }, { status: 403 });
   }
 

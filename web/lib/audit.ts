@@ -1,11 +1,11 @@
 import "server-only";
 
-import { gqlAdmin } from "@/lib/graphql";
+import { gql, gqlAdmin } from "@/lib/graphql";
 import type { Session } from "@/lib/session";
 
-// Журнал действий (таблица audit_log). Пишет сервер от admin secret: роль
-// ADMIN читает журнал в панели, остальные роли к таблице доступа не имеют.
-// Запись не должна ломать саму операцию — ошибка пишется в лог и глотается.
+// Журнал действий пишет сервер от admin secret. Чтение идёт от роли
+// пользователя: ADMIN видит всё, DEAN_ADMIN — действия учёток своего деканата.
+// Ошибка записи не ломает саму операцию — она пишется в лог и глотается.
 
 export type { AuditAction, AuditActor, AuditEntry, AuditPage } from "@/lib/audit-shared";
 export { AUDIT_ACTION_LABEL, LOGIN_VIA_LABEL } from "@/lib/audit-shared";
@@ -62,7 +62,7 @@ export async function getAuditLog(
   const wanted = Math.max(1, query.page ?? 1);
 
   const fetchPage = async (offset: number) => {
-    const data = await gqlAdmin<{
+    const data = await gql<{
       items: {
         id: number;
         action: AuditAction;

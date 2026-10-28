@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { sessionActor, writeAudit } from "@/lib/audit";
-import { gqlAdmin } from "@/lib/graphql";
+import { gql } from "@/lib/graphql";
 import { generateTemporaryPassword, hashPassword } from "@/lib/password";
 import { getSession, revokeAllSessions } from "@/lib/session";
 import { prepareEmail, validatePassword } from "@/lib/validation";
@@ -47,7 +47,7 @@ function toPublicUser(user: UserRow): PublicUser {
 }
 
 async function loadUsers(): Promise<UserRow[]> {
-  const res = await gqlAdmin<{ items: UserRow[] }>(
+  const res = await gql<{ items: UserRow[] }>(
     `query U {
   items: app_user(order_by: { id: asc }) {
     id email role
@@ -67,7 +67,7 @@ function notFound(what: string): NextResponse {
 
 export async function POST(req: NextRequest) {
   const session = await getSession();
-  if (!session || session.role !== "ADMIN") {
+  if (!session || (session.role !== "ADMIN" && session.role !== "DEAN_ADMIN")) {
     return NextResponse.json({ errors: [{ message: "Доступ только для администратора" }] }, { status: 403 });
   }
 
@@ -163,7 +163,7 @@ export async function POST(req: NextRequest) {
     // Пароль, выданный вне экрана входа, считается временным: при следующем
     // входе пользователя встретит обязательное окно смены пароля
     // (password_temporary снимает /api/auth/change-password).
-    const res = await gqlAdmin<{ update_app_user: { returning: { id: number }[] } }>(
+    const res = await gql<{ update_app_user: { returning: { id: number }[] } }>(
       `mutation P($id: Int!, $hash: String!) {
   update_app_user(where: { id: { _eq: $id } }, _set: { password_hash: $hash, password_temporary: true }) {
     returning { id }

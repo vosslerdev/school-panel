@@ -22,12 +22,18 @@ insert_permissions:
   - role: DEAN_ADMIN
     permission:
       check:
-        _and:
-          - role:
-              _eq: TEACHER
-          - teacher:
-              department:
-                deanery_id:
+        _or:
+          - _and:
+              - role:
+                  _eq: TEACHER
+              - teacher:
+                  department:
+                    deanery_id:
+                      _eq: X-Hasura-Deanery-Id
+          - _and:
+              - role:
+                  _eq: DEAN_ADMIN
+              - deanery_id:
                   _eq: X-Hasura-Deanery-Id
       columns:
         - email
@@ -38,6 +44,7 @@ insert_permissions:
         - avatar
         - bio
         - gift_prefs
+        - deanery_id
 select_permissions:
   - role: ADMIN
     permission:
@@ -54,13 +61,17 @@ select_permissions:
         - avatar
         - bio
         - gift_prefs
+        - deanery_id
       filter:
         _or:
           - id:
               _eq: X-Hasura-User-Id
-          - teacher:
-              department:
-                deanery_id:
+          - _or:
+              - teacher:
+                  department:
+                    deanery_id:
+                      _eq: X-Hasura-Deanery-Id
+              - deanery_id:
                   _eq: X-Hasura-Deanery-Id
       allow_aggregations: true
   - role: TEACHER
@@ -89,21 +100,33 @@ update_permissions:
     permission:
       columns:
         - email
+        - password_hash
+        - password_temporary
+        - name
+        - avatar
+        - bio
+        - gift_prefs
       filter:
         _or:
           - id:
               _eq: X-Hasura-User-Id
-          - teacher:
-              department:
-                deanery_id:
+          - _or:
+              - teacher:
+                  department:
+                    deanery_id:
+                      _eq: X-Hasura-Deanery-Id
+              - deanery_id:
                   _eq: X-Hasura-Deanery-Id
       check:
         _or:
           - id:
               _eq: X-Hasura-User-Id
-          - teacher:
-              department:
-                deanery_id:
+          - _or:
+              - teacher:
+                  department:
+                    deanery_id:
+                      _eq: X-Hasura-Deanery-Id
+              - deanery_id:
                   _eq: X-Hasura-Deanery-Id
   - role: TEACHER
     permission:

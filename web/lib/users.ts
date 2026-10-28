@@ -1,6 +1,6 @@
 import "server-only";
 
-import { gql, Runner } from "@/lib/graphql";
+import { gql, gqlAdmin, Runner } from "@/lib/graphql";
 import { Role } from "@/lib/jwt";
 import { hashPassword } from "@/lib/password";
 
@@ -294,7 +294,7 @@ export async function createAdmin(
     }
   }
 
-  const taken = await run<{ items: { id: number; email: string }[] }>(EMAIL_TAKEN, { email });
+  const taken = await gqlAdmin<{ items: { id: number; email: string }[] }>(EMAIL_TAKEN, { email });
   if (taken.errors) {
     return { ok: false, message: `не удалось проверить почту: ${taken.errors.map((e) => e.message).join("; ")}` };
   }

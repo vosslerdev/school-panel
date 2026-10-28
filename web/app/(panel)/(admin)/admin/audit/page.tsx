@@ -12,7 +12,7 @@ export default async function Page({
 }: {
   searchParams: Promise<{ action?: string; page?: string }>;
 }) {
-  await requireRole(["ADMIN"]);
+  await requireRole(["ADMIN", "DEAN_ADMIN"]);
   const params = await searchParams;
   const action = (params.action ?? "").slice(0, 40);
   const page = Number(params.page ?? 1);

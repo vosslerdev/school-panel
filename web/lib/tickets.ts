@@ -1,11 +1,10 @@
 import "server-only";
 
-import { gql, gqlAdmin, Runner } from "@/lib/graphql";
+import { gql, Runner } from "@/lib/graphql";
 
 // Тикеты поддержки: преподаватель пишет их из раздела «Помощь», администратор
-// отвечает и закрывает в разделе «Алерты». Запись идёт от роли пользователя:
-// права TEACHER ограничены своими строками (user_id = X-Hasura-User-Id),
-// администратор работает через admin secret — так он видит все тикеты.
+// отвечает и закрывает в разделе «Алерты». Все операции идут от роли
+// пользователя: TEACHER видит свои строки, ADMIN — все, DEAN_ADMIN — деканат.
 
 const LIMITS = { subject: 200, body: 4000 };
 
@@ -60,12 +59,12 @@ export async function getMyTickets(userId: number, run: Runner = gql): Promise<T
   return data.items.map(toTicket);
 }
 
-/** Все тикеты — администратору («Алерты»). Через admin secret: роль ADMIN
- *  видит все строки, но порядок и фильтр удобнее делать на сервере. */
+/** Тикеты для «Алертов»: ролевой фильтр оставляет ADMIN все строки,
+ *  а DEAN_ADMIN — только обращения учёток его деканата. */
 export async function getAllTickets(status?: TicketStatus | "ALL"): Promise<Ticket[]> {
   const where = status && status !== "ALL" ? { status: { _eq: status } } : {};
   const data = await must<{ items: TicketRow[] }>(
-    await gqlAdmin(
+    await gql(
       `query AllTickets($where: support_ticket_bool_exp!) {
   items: support_ticket(where: $where, order_by: { created_at: desc }, limit: 200) {${FIELDS}}
 }`,
@@ -121,7 +120,7 @@ export async function answerTicket(
     set.resolved_at = options.status === "resolved" ? new Date().toISOString() : null;
     set.admin_id = adminId;
   }
-  const res = await gqlAdmin<{ update_support_ticket: { returning: { id: number }[] } }>(
+  const res = await gql<{ update_support_ticket: { returning: { id: number }[] } }>(
     `mutation Answer($id: Int!, $set: support_ticket_set_input!) {
   update_support_ticket(where: { id: { _eq: $id } }, _set: $set) { returning { id } }
 }`,
