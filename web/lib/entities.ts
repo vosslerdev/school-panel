@@ -120,6 +120,13 @@ export const ENTITIES: Record<EntityKey, EntityConfig> = {
       { name: "name", label: "Название", type: "text", required: true },
       { name: "year", label: "Год набора", type: "number", required: true },
       {
+        name: "deanery_id",
+        label: "Деканат",
+        type: "select",
+        refEntity: "deanery",
+        required: true,
+      },
+      {
         name: "curator_id",
         label: "Куратор",
         type: "select",
@@ -136,6 +143,7 @@ export const ENTITIES: Record<EntityKey, EntityConfig> = {
       },
     ],
     filters: [
+      { name: "deanery_id", label: "Деканат", refEntity: "deanery" },
       {
         name: "status",
         label: "Статус",
