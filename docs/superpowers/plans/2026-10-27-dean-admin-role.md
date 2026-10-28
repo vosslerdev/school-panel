@@ -327,8 +327,12 @@ TD = {"department": {"deanery_id": DE}}
 GD = {"group": {"deanery_id": DE}}
 SGD = {"student": GD}
 # занятие связано с деканатом через группу дисциплины, владельца дисциплины
-# или назначенного замещающего (class.teacher_id)
-CLS = {"_or": [{"discipline": GD}, TD, {"discipline": {"teacher": TD}}]}
+# или назначенного замещающего (class.teacher_id). Ветка замещающего —
+# {"teacher": TD}: голый TD на class искал бы несуществующую связь
+# class.department (поймано при применении 2026-10-28).
+CLS = {
+    "_or": [{"discipline": GD}, {"teacher": TD}, {"discipline": {"teacher": TD}}],
+}
 
 DEAN_ADMIN = [
     ("deanery", "select", {"id": DE}),

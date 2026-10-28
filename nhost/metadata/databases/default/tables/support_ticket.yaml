@@ -13,6 +13,15 @@ insert_permissions:
     permission:
       check: {}
       columns: "*"
+  - role: DEAN_ADMIN
+    permission:
+      check:
+        user_id:
+          _eq: X-Hasura-User-Id
+      columns:
+        - user_id
+        - subject
+        - body
   - role: TEACHER
     permission:
       check:
@@ -28,6 +37,19 @@ select_permissions:
       columns: "*"
       filter: {}
       allow_aggregations: true
+  - role: DEAN_ADMIN
+    permission:
+      columns: "*"
+      filter:
+        _or:
+          - user_id:
+              _eq: X-Hasura-User-Id
+          - user:
+              teacher:
+                department:
+                  deanery_id:
+                    _eq: X-Hasura-Deanery-Id
+      allow_aggregations: true
   - role: TEACHER
     permission:
       columns: "*"
@@ -41,6 +63,27 @@ update_permissions:
       columns: "*"
       filter: {}
       check: {}
+  - role: DEAN_ADMIN
+    permission:
+      columns: "*"
+      filter:
+        _or:
+          - user_id:
+              _eq: X-Hasura-User-Id
+          - user:
+              teacher:
+                department:
+                  deanery_id:
+                    _eq: X-Hasura-Deanery-Id
+      check:
+        _or:
+          - user_id:
+              _eq: X-Hasura-User-Id
+          - user:
+              teacher:
+                department:
+                  deanery_id:
+                    _eq: X-Hasura-Deanery-Id
 delete_permissions:
   - role: ADMIN
     permission:

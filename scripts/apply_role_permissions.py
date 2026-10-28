@@ -132,6 +132,88 @@ TEACHER_WRITE += [
     ("support_ticket", "insert", {"user_id": ME}, ["user_id", "subject", "body"]),
 ]
 
+# ---------- DEAN_ADMIN (ADR docs/adr/001-dean-admin-role.md) ----------
+
+# Администратор деканата: полный функционал ADMIN в границах одного деканата
+# (решение владельца 2026-10-27). Деканат приходит JWT-claim'ом
+# x-hasura-deanery-id. Обозначения:
+#   DE — свой деканат;  TD — «свой преподаватель» (кафедра в деканате);
+#   GD — «свой студент» (группа в деканате);  SGD — отметка своего студента.
+# Чтение шире записи: сквозные занятия (чужой преподаватель у группы
+# деканата) видны и правятся, но учётки/ключи чужих преподавателей
+# недоступны.
+
+DE = {"_eq": "X-Hasura-Deanery-Id"}
+TD = {"department": {"deanery_id": DE}}
+GD = {"group": {"deanery_id": DE}}
+SGD = {"student": GD}
+# занятие связано с деканатом через группу дисциплины, владельца дисциплины
+# или назначенного замещающего (class.teacher_id). Ветка замещающего —
+# {"teacher": TD}: голый TD на class искал бы несуществующую связь
+# class.department.
+CLS = {
+    "_or": [{"discipline": GD}, {"teacher": TD}, {"discipline": {"teacher": TD}}],
+}
+
+DEAN_ADMIN = [
+    ("deanery", "select", {"id": DE}),
+    ("department", "select", {"deanery_id": DE}),
+    ("study_group", "select", {"deanery_id": DE}),
+    ("student", "select", GD),
+    # свои преподаватели + сквозные: кто ведёт занятия у групп деканата
+    ("teacher", "select", {"_or": [TD, {"disciplines": GD}]}),
+    # учётки: своя и своих преподавателей; password_hash не отдаём
+    ("app_user", "select", {"_or": [{"id": ME}, {"teacher": TD}]},
+     ["id", "email", "role", "name", "avatar", "bio", "gift_prefs"]),
+    ("teacher_login_key", "select", {"teacher": TD}),
+    ("device", "select", {"teacher": TD}),
+    ("device_invitation", "select", {"teacher": TD}),
+    ("discipline", "select", {"_or": [GD, {"teacher": TD}]}),
+    ("class", "select", CLS),
+    # полные отчёты: все отметки студентов деканата
+    ("status", "select", SGD),
+    ("support_ticket", "select", {"_or": [{"user_id": ME}, {"user": {"teacher": TD}}]}),
+    # журнал действий — только собственные записи
+    ("audit_log", "select", {"actor_id": ME}),
+]
+
+DEAN_ADMIN_WRITE = [
+    # структура и контингент своего деканата
+    ("department", "insert", {"deanery_id": DE}),
+    ("department", "update", {"deanery_id": DE}),
+    ("department", "delete", {"deanery_id": DE}),
+    ("study_group", "insert", {"deanery_id": DE}),
+    ("study_group", "update", {"deanery_id": DE}),
+    ("study_group", "delete", {"deanery_id": DE}),
+    ("student", "insert", GD),
+    ("student", "update", GD),
+    ("student", "delete", GD),
+    # преподаватели и их учётки — только своих; создаваемая учётка обязана
+    # быть TEACHER (check по колонке role), ADMIN с деканата не выдается
+    ("teacher", "insert", TD),
+    ("teacher", "update", TD),
+    ("teacher", "delete", TD),
+    ("app_user", "insert", {"_and": [{"role": {"_eq": "TEACHER"}}, {"teacher": TD}]},
+     ["email", "password_hash", "role", "name", "avatar", "bio", "gift_prefs"]),
+    ("app_user", "update", {"_or": [{"id": ME}, {"teacher": TD}]}, ["email"]),
+    ("teacher_login_key", "insert", {"teacher": TD}),
+    ("teacher_login_key", "update", {"teacher": TD}),
+    ("teacher_login_key", "delete", {"teacher": TD}),
+    # учебный процесс в границах чтения
+    ("discipline", "insert", {"_or": [GD, {"teacher": TD}]}),
+    ("discipline", "update", {"_or": [GD, {"teacher": TD}]}),
+    ("discipline", "delete", {"_or": [GD, {"teacher": TD}]}),
+    ("class", "insert", CLS),
+    ("class", "update", CLS),
+    ("class", "delete", CLS),
+    ("status", "insert", SGD),
+    ("status", "update", SGD),
+    ("status", "delete", SGD),
+    # тикеты: создать свой, ответить пользователям своего деканата
+    ("support_ticket", "insert", {"user_id": ME}, ["user_id", "subject", "body"]),
+    ("support_ticket", "update", {"_or": [{"user_id": ME}, {"user": {"teacher": TD}}]}),
+]
+
 # ---------- STUDENT ----------
 
 # Роли STUDENT нет: студенты не входят в систему, отдельных прав у них не
@@ -158,7 +240,10 @@ def table(name: str) -> dict:
 
 def main() -> None:
     applied: list[str] = []
-    role_rules = {"TEACHER": TEACHER + TEACHER_WRITE}
+    role_rules = {
+        "TEACHER": TEACHER + TEACHER_WRITE,
+        "DEAN_ADMIN": DEAN_ADMIN + DEAN_ADMIN_WRITE,
+    }
 
     # Чистка прежних правил роли: иначе после изменения схемы фильтров
     # останутся старые, более широкие permissions.
