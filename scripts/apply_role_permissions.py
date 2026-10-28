@@ -196,6 +196,9 @@ DEAN_ADMIN_WRITE = [
     ("app_user", "insert", {"_and": [{"role": {"_eq": "TEACHER"}}, {"teacher": TD}]},
      ["email", "password_hash", "password_temporary", "role", "name", "avatar", "bio", "gift_prefs"]),
     ("app_user", "update", {"_or": [{"id": ME}, {"teacher": TD}]}, ["email"]),
+    # удаление учётки своего преподавателя: проверка идёт по связи teacher,
+    # поэтому BFF (entities/delete) удаляет учётку ДО строки профиля
+    ("app_user", "delete", {"teacher": TD}),
     ("teacher_login_key", "insert", {"teacher": TD}),
     ("teacher_login_key", "update", {"teacher": TD}),
     ("teacher_login_key", "delete", {"teacher": TD}),

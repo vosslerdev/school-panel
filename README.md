@@ -1,192 +1,278 @@
-# Система учёта посещаемости
+# Attendance Management System
 
-Начальный backend-каркас основан на Nhost и GraphQL-движке Constellation.
+A web and mobile system for managing university class attendance. Teachers maintain their schedules and mark attendance, while administrators manage academic data, access, imports, and reports. Students have academic profiles but no user accounts.
 
-## Backend
+This README is a developer guide to the current repository: architecture, local setup, roles, main workflows, and verification commands.
 
-- PostgreSQL — целевая база данных.
-- Hasura используется внутри Nhost-стека только для управления metadata.
-- Constellation обслуживает клиентский GraphQL API; приложения должны обращаться к GraphQL endpoint Constellation, а не к Hasura.
-- Версия Constellation зафиксирована в `nhost/nhost.toml` как `0.7.1` (версия, найденная в changelog официального репозитория на 2026-10-13).
+## Features
 
-Подробности по статусу, ограничениям и безопасности см. в `AGENTS.md`.
+### Teachers
 
-## Локальная разработка
+- Personal dashboard, calendar, class planning, and schedule.
+- Attendance marks: present, late, or absent.
+- Subject management and read-only absence reports by subject and group.
+- Reports across all academic groups and all student absences, including other teachers' classes.
+- Curator tools for assigned groups: add, edit, archive, and restore students.
+- Profile, colleagues, reminders, knowledge base, and support tickets.
+- Excel/CSV report export and printable attendance registers.
 
-### Веб-клиент (`web/`)
+### Administrators
 
-```bash
-pnpm --dir web install
-pnpm --dir web dev
+- CRUD for teachers, students, groups, disciplines, classes, departments, and deaneries, with search, filters, and pagination.
+- Excel schedule import with preview, validation, duplicate detection, and creation of missing groups, disciplines, and teachers.
+- Class editing and teacher substitution with a mandatory reason.
+- Access keys, account management, mobile device binding, audit log, and support alerts.
+- Group graduation and student archiving without deleting attendance history.
+- Configurable dashboards, service health, PostgreSQL metrics, and error widgets.
+
+### Mobile application
+
+- Teacher schedule focused on the current or next class.
+- Attendance register for a selected class.
+- Subject and student absence reports.
+- Teacher profile editing and secure device unbinding.
+
+## Architecture
+
+- **Web:** Next.js 15 App Router, React 19, TypeScript, Tailwind CSS 4, shadcn/ui.
+- **BFF:** Next.js route handlers in `web/app/api`. The browser calls the BFF rather than GraphQL directly, so server secrets never reach client code.
+- **GraphQL:** Nhost Constellation 0.7.1 serves application traffic at `/v1/graphql`.
+- **Metadata:** Hasura manages tables, relationships, and role permissions. Hasura is not the application API.
+- **Database:** PostgreSQL 18, with versioned migrations in `nhost/migrations`.
+- **Mobile:** Expo 57, React Native, React Navigation, and Expo SecureStore.
+- **Identity:** Local email/password and teacher access-key authentication, with optional Zitadel OIDC SSO.
+- **Files:** RustFS S3-compatible storage for avatars, with a local filesystem fallback.
+
+```text
+Browser ── cookies/JWT ──> Next.js BFF ── Bearer JWT ──> Constellation ──> PostgreSQL
+Mobile  ── Ed25519 + nonce ──> Next.js BFF ── scoped request ──> Constellation
+
+Hasura ── authors metadata and permissions ──> shared PostgreSQL metadata
+Zitadel ── optional OIDC identity ──> Next.js BFF
+RustFS ── avatar objects ──> Next.js avatar route
 ```
 
-Веб-клиент v0.1.0 — панель администратора в стиле CRM (sidebar + topbar,
-Tailwind CSS 4):
+Authorization is enforced primarily by Hasura role permissions in Constellation. Mobile requests use server credentials only after the BFF verifies the device signature and derives the teacher scope from the device binding.
 
-- `/` — дашборд со счётчиками сущностей;
-- `/teachers`, `/students`, `/groups`, `/disciplines`, `/classes` — списки
-  с поиском, фильтрами, пагинацией и CRUD;
-- `/health` — проверка связи с GraphQL.
+## Repository layout
 
-Архитектура запросов (BFF): браузер обращается только к route-обработчикам
-Next.js (`/api/entities/[entity]`); сервер добавляет роль и admin-secret и
-направляет запросы в Constellation. Не используется: `NEXT_PUBLIC_*`-переменные
-с секретами и прямые запросы браузера к GraphQL.
+- `web/` — web client, BFF routes, server-side business logic, and UI components.
+- `mobile/` — Expo teacher application.
+- `nhost/migrations/` — PostgreSQL migrations with `up.sql` and `down.sql`.
+- `nhost/metadata/` — tracked tables, relationships, and role permissions.
+- `scripts/` — deployment, metadata, permissions, user creation, and demo-data scripts.
+- `docs/adr/` — architecture decision records.
+- `docs/backlog/` — known follow-up tasks prepared as GitHub issues.
+- `samples/` — sample schedule workbook for import testing.
+- `AGENTS.md` — project requirements, constraints, and development rules.
+- `CHANGELOG.md` — release history and current changes.
 
-Проверки качества:
+## Requirements
 
-```bash
-pnpm --dir web lint        # ESLint 9 + правила next/core-web-vitals, next/typescript
-pnpm --dir web typecheck   # tsc --noEmit
-pnpm --dir web check       # оба сразу
-```
+- Docker with Docker Compose.
+- Node.js 22 and pnpm 11 for the web client, matching CI.
+- npm and Node.js for the mobile client.
+- Python 3 for deployment and metadata scripts.
+- Expo Go, an iOS simulator, or an Android emulator for mobile development.
 
-Переменные окружения — в `web/.env.example` (`GRAPHQL_ENDPOINT`,
-`JWT_SECRET`, `GRAPHQL_ADMIN_SECRET`). Копия — `web/.env.local` (в git не попадает).
+## Local setup
 
-#### Корпоративная почта
+1. Create local environment files:
 
-Основной домен учётных записей — `@vsu.by` (`COMPANY_EMAIL_DOMAIN` в
-`web/lib/company.ts`). При создании преподавателя достаточно ввести имя ящика —
-домен подставится автоматически; явно указанный домен (в том числе сторонний)
-не переписывается. На странице входа адрес вводится целиком, домен там не
-дописывается (уточнено 2026-10-21). Адрес нормализуется при вводе
-(обрезка пробелов, нижний регистр). Ограничений домена на уровне БД нет:
-`email` — это логин, а не корпоративный признак. Учётные записи есть только
-у администраторов и преподавателей: студенты учётных записей не имеют
-(ни почты, ни пароля) — решение владельца 2026-10-15.
+   ```bash
+   cp .env.example .env
+   cp web/.env.example web/.env.local
+   ```
 
-#### Демо-данные (моки)
+   Keep `JWT_SECRET` identical in both files. Set `GRAPHQL_ADMIN_SECRET` in `web/.env.local` to the same value as `NHOST_ADMIN_SECRET` in the root `.env`. Replace development secrets before deploying anywhere shared.
 
-```bash
-python3 scripts/seed_demo_data.py --dry-run          # только план
-python3 scripts/seed_demo_data.py                    # залить (пароль спросит)
-python3 scripts/seed_demo_data.py --reset            # пересоздать стенд
-```
+2. Start the backend services:
 
-Наполняет стенд деканатами, кафедрами, преподавателями, группами, студентами,
-дисциплинами, расписанием на 8 недель назад и 2 недели вперёд, отметками
-посещаемости. Все адреса — в домене `@vsu.by`, пароль общий. Скрипт не дописывает
-данные по частям: если его объекты уже есть, он остановится и предложит `--reset`.
-Полезные ключи: `--students-per-group`, `--weeks`, `--seed`, `--password`.
+   ```bash
+   docker compose up -d
+   ```
 
-#### Импорт расписания из Excel
+3. Apply migrations, metadata, relationships, and permissions. To include demo data, omit `--no-seed`; the seed script will ask for a shared demo password:
 
-Страница `/admin/import` (роль `ADMIN`): загрузка xlsx деканата → предпросмотр
-со статусами → «Импортировать». Группы и дисциплины создаются при отсутствии.
-Преподаватели, которых нет, отмечаются галочкой прямо в предпросмотре: имя
-записывается как в файле («Фамилия И. О.»), почта предложена транслитерацией
-(редактируемая), пароль не выдаётся — вход преподавателя по ключу из
-`/access-keys`. Строки без преподавателя в файле блокируются с причиной.
+   ```bash
+   python3 scripts/deploy_stand.py --no-seed
+   ```
 
-После изменения структуры БД таблицы затрекаются в Hasura console, затем
-metadata выгружается: `python3 scripts/export_metadata.py`.
+4. Install dependencies and enable the pre-commit checks:
 
-#### Авторизация
+   ```bash
+   pnpm --dir web install
+   bash scripts/setup_hooks.sh
+   ```
 
-- `/login` — два способа входа: по email и паролю либо по ключу входа; `/api/auth/{login,access-key,refresh,logout,me}`.
-- BFF выпускает access-токен (HS256 JWT, 15 мин) и refresh-токен (в БД только
-  sha256-хеш) и кладёт их в httpOnly-cookie `nm_at` / `nm_rt`.
-- Запросы к Constellation идут с Bearer-токеном пользователя: роль определяется
-  токеном, доступ ограничивают permissions роли в Hasura metadata
-  (`scripts/apply_admin_permissions.py` — `ADMIN`,
-  `scripts/apply_role_permissions.py` — `TEACHER`).
-- Пароли хешируются scrypt; admin secret используется только для входа и работы
-  с таблицей сессий.
+5. If you used `--no-seed`, create an administrator. The script prompts for a password:
 
-Учётные записи:
+   ```bash
+   python3 scripts/create_user.py --email admin --role ADMIN
+   ```
 
-```bash
-python3 scripts/create_user.py --email admin --role ADMIN
-python3 scripts/create_user.py --email ivanov --role TEACHER \
-  --teacher --name "Иванов Иван Иванович"
-```
+6. Start the web client:
 
-Студентов этим скриптом создать нельзя: учётных записей у студентов нет —
-профили студентов заводятся через веб-клиент (администратор в «Студентах»,
-куратор группы в «Кураторстве»). Домен `@vsu.by` подставляется автоматически
-(см. «Корпоративная почта»); полный адрес тоже принимается и не переписывается.
+   ```bash
+   pnpm --dir web dev
+   ```
 
-Страницы администрирования (`/`, `/teachers`, `/students`, …) доступны только
-роли `ADMIN`, кабинет `/workspace` — ролям `TEACHER` и `ADMIN`.
+   Open `http://localhost:3000`.
 
-#### Ключи входа преподавателя
+### Local services
 
-Пока SSO не подключён (провайдером выбран Zitadel, см. `AGENTS.md` п.14),
-преподаватель может входить по ключу вместо пароля:
+| Service | Address | Purpose |
+| --- | --- | --- |
+| Web client | `http://localhost:3000` | UI and BFF |
+| Constellation | `http://localhost:8000` | Application GraphQL API and playground |
+| Hasura | `http://localhost:8080` | Metadata console only |
+| PostgreSQL | `localhost:5432` | Application and metadata database |
+| Zitadel | `http://localhost:8099` | Optional OIDC provider and console |
+| RustFS API | `http://localhost:9000` | S3-compatible object storage |
+| RustFS console | `http://localhost:9001` | Storage administration |
 
-- администратор выдаёт ключ на странице `/access-keys`; ключ показывается один раз,
-  передаётся преподавателю и действует 30 дней;
-- ключ нового преподавателя выдаётся автоматически при создании учётной записи —
-  вручную или импортом расписания; одноразовые коды первого входа удалены
-  (решение владельца 2026-10-19, миграция `1793696000000_drop_login_code`);
-- пароль преподаватель задаёт себе сам в профиле: пока пароля нет, поле
-  «Текущий пароль» оставляется пустым; вход по ключу работает и без пароля;
-- формат ключа — `NM-XXXX-XXXX-XXXX-XXXX`; в БД хранится только sha256-хеш,
-  сам ключ не сохраняется;
-- перевыпуск отзывает прежний ключ, отзыв есть и вручную;
-- ключ даёт только роль `TEACHER`: права администратора он не открывает;
-- перебор ограничен числом попыток с IP (как при входе по паролю).
+Do not run `nhost up`: the project intentionally uses the smaller Docker Compose stack instead of the full Nhost development platform.
 
-Обе схемы входа используют один слой сессий: `/api/auth/access-key` выдаёт ту же
-пару токенов, что и вход по паролю.
+## Mobile development
 
-Забыли пароль — администратор задаёт временный на странице `/profile`
-(«Пароль учётной записи»): пользователь находится по почте или телефону профиля,
-пароль генерируется сервером (спецсимволы входят) или вводится вручную;
-сессии пользователя при этом завершаются. Вход вместо пароля — по ключу
-из `/access-keys`.
-
-### Nhost-стек (backend)
+Install dependencies and start Expo, pointing the application at the web BFF:
 
 ```bash
-docker compose up -d
+cd mobile
+npm install
+EXPO_PUBLIC_API_URL=http://<LAN-IP>:3000 npx expo start
 ```
 
-- PostgreSQL: `localhost:5432` (postgres/postgres)
-- Hasura console (metadata): `localhost:8080` — только для управления metadata
-- Constellation playground: `localhost:8000` — сюда идут клиентские GraphQL-запросы
+- For a physical device, use the computer's LAN IP on the same network.
+- For an Android emulator, use `http://10.0.2.2:<web-port>`.
+- `mobile/src/config.ts` falls back to `http://localhost:3100` when `EXPO_PUBLIC_API_URL` is not set, so set the variable explicitly if the web client uses another port.
+- Port `8081` is reserved for Expo/Metro; backend services must not occupy it.
 
-Секреты стека — в корневом `.env` (образец: `.env.example`): `JWT_SECRET` (общий
-ключ подписи для Constellation, Hasura и веб-клиента) и `NHOST_ADMIN_SECRET`.
-Веб-клиент читает `JWT_SECRET` и admin secret из `web/.env.local`.
+To bind a device, an administrator creates an invitation on `/admin/devices` and gives the teacher the six-digit code. The application generates an Ed25519 key pair, stores the private key in the operating system's secure storage, and sends only the public key to the server. The invitation is single-use and expires after 15 minutes.
 
-### Применение миграций
+Every subsequent mobile request includes a timestamp and a random nonce in the signed payload. The BFF accepts a five-minute timestamp window and stores nonce hashes temporarily to reject replayed requests.
+
+## Roles and authentication
+
+| Role | Access |
+| --- | --- |
+| `ADMIN` | Global administration and access to teacher workspaces. The system allows at most five global administrator accounts. |
+| `TEACHER` | Web and mobile teacher workflows. Reads all groups and absence reports required by the specification; writes only within assigned classes, subjects, profile, and curated groups. |
+| `DEAN_ADMIN` | Deanery-scoped administration, currently being completed; see “Current development status”. |
+| Students | No login, email, password, or `STUDENT` role. Student profiles are managed by administrators and curators. |
+
+### Web sessions
+
+- The BFF issues a 15-minute HS256 access JWT and an opaque refresh token.
+- Both tokens are stored in HTTP-only cookies.
+- Only the SHA-256 hash of a refresh token is stored in the database.
+- Refresh tokens rotate on every renewal, and sessions can be revoked.
+- Passwords use scrypt; login and binding endpoints have brute-force limits.
+
+### Teacher access keys
+
+Teachers can sign in with an access key instead of a password:
+
+- Administrators issue keys on `/access-keys`; new teacher accounts receive an initial key automatically.
+- A key is displayed once, stored only as a SHA-256 hash, and remains valid for 30 days.
+- Reissuing or revoking a key invalidates the previous one.
+- A key grants only the `TEACHER` role.
+- Teachers can set or change their own password in their profile.
+
+The default account email domain is `@vsu.by`. Account-creation forms append it when only a mailbox name is entered; an explicitly supplied domain is preserved. The login page always requires the full email address.
+
+### Zitadel SSO
+
+SSO is optional and appears on the login page only when the `ZITADEL_*` web environment variables are configured. Register a confidential web application in Zitadel with authorization code flow, PKCE S256, and the redirect URI from `web/.env.local`.
+
+SSO matches users by exact email against an existing application account; it does not create accounts automatically. Local passwords and teacher access keys remain available. Zitadel RP-initiated logout is still in the backlog.
+
+## Main web routes
+
+- `/` — administration overview.
+- `/teachers`, `/students`, `/groups`, `/disciplines`, `/classes` — academic data management.
+- `/departments`, `/deaneries` — organizational structure.
+- `/admin/import` — Excel schedule import.
+- `/workspace`, `/calendar`, `/planning`, `/absences` — teacher dashboard and class workflows.
+- `/teacher/subjects`, `/teacher/students`, `/teacher/curator` — teacher reports and curation.
+- `/admin/users`, `/access-keys`, `/admin/devices` — accounts and access management.
+- `/admin/audit`, `/alerts` — audit log and support alerts.
+- `/teacher/profile`, `/help` — personal profile and knowledge base.
+
+## Database and metadata workflow
+
+The preferred way to initialize or repair a local stand is:
+
+```bash
+python3 scripts/deploy_stand.py --no-seed
+```
+
+To apply a migration manually:
 
 ```bash
 docker exec -i nm-postgres-1 psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
-  < nhost/migrations/<версия>/up.sql
+  < nhost/migrations/<version>/up.sql
 ```
 
-Откат: аналогично через `down.sql`. После изменения структуры БД таблицы нужно
-затрекать в Hasura console (`localhost:8080`), permissions роли `ADMIN`
-пересоздаются скриптом `python3 scripts/apply_admin_permissions.py`.
-
-### Hasura metadata
-
-`nhost/metadata` — источник правды по отслеживаемым таблицам, связям и правам
-ролей; Hasura console нужен только для точечных правок. После любого изменения
-metadata (загрузка таблиц, правка прав в консоли) выгружайте её в репозиторий:
+After changing tables or metadata, restore permissions and relationships, then export metadata while the stack is running:
 
 ```bash
-python3 scripts/export_metadata.py            # Hasura → nhost/metadata
-python3 scripts/apply_metadata.py --check     # расхождения файлов и БД
-python3 scripts/apply_metadata.py             # восстановить стенд из файлов
+python3 scripts/apply_role_permissions.py && python3 scripts/apply_admin_permissions.py \
+  && python3 scripts/apply_relationships.py && python3 scripts/export_metadata.py
 ```
 
-Порядок на чистом стенде: миграции → `apply_metadata.py`. Подробности и формат
-файлов — в `nhost/metadata/README.md`.
+Check that the files match the live Hasura metadata:
 
-### Nhost CLI (точечно)
+```bash
+python3 scripts/apply_metadata.py --check
+```
 
-Не используйте `nhost up`: он поднимает полную локальную платформу Nhost
-(auth, storage, functions, mailhog и пр.), которая не соответствует принятой
-архитектуре (3 контейнера) и порождает ~12 сервисов. CLI пригоден для точечных
-операций (например, `nhost dev hasura ...` против запущенного стека).
+Treat `nhost/metadata` as the source of truth. Do not re-track tables casually in the Hasura console: re-tracking can remove role permissions and relationships.
 
-## Текущее состояние
+## Demo data
 
-- Backend-каркас: конфигурация Nhost, миграции схемы данных (16 шт.), составные permissions ролей `ADMIN`/`TEACHER` (роли `STUDENT` нет: студенты не входят в систему — решение владельца 2026-10-15); metadata проекта выгружена в `nhost/metadata` и восстанавливается скриптом `scripts/apply_metadata.py`.
-- Веб-клиент: Next.js 15, JWT-авторизация и ролевые permissions работают; добавлены `lint`/`typecheck`, корпоративная почта `@vsu.by` и импорт расписания из Excel (`/admin/import`): предпросмотр, автосоздание групп и дисциплин, отсутствующие преподаватели добавляются прямо из предпросмотра с именем как в файле и подсказкой почты. Есть ESLint и typecheck, но нет автотестов.
-- Мобильный клиент: каркас Expo (`mobile/`) с криптографией Ed25519 и привязкой по коду; привязка и защищённые запросы `/api/teacher` работают — подпись проверяется на BFF, скоуп преподавателя задаётся привязкой устройства.
-- Отчёты преподавателя соответствуют ТЗ: роль `TEACHER` читает все группы, студентов и пропуски, но правит только свои занятия.
+```bash
+python3 scripts/seed_demo_data.py --dry-run
+python3 scripts/seed_demo_data.py
+python3 scripts/seed_demo_data.py --reset
+```
+
+The deterministic seed creates deaneries, departments, teachers, groups, students, disciplines, eight weeks of historical classes, two weeks of upcoming classes, and attendance marks. It stops instead of duplicating an existing demo dataset. Useful options include `--students-per-group`, `--weeks`, `--seed`, and `--password`.
+
+## Verification
+
+Run the standard web checks before considering a change complete:
+
+```bash
+pnpm --dir web check
+pnpm --dir web build
+python3 scripts/apply_metadata.py --check
+```
+
+For the mobile client:
+
+```bash
+cd mobile
+npx tsc --noEmit
+npx expo lint
+```
+
+The pre-commit hook and GitHub Actions run `pnpm check` for the web client. There is currently no automated application test suite; critical API and role scenarios are verified manually. The smoke-test proposal is in `docs/backlog/006-smoke-tests.md`.
+
+## Current development status
+
+- The web package version is `1.61.0`.
+- The main teacher and global-administrator workflows are implemented.
+- The `DEAN_ADMIN` role is under active implementation on the `feat/dean-admin-role` branch. The schema, JWT deanery claim, row-level permissions, panel access, deanery field on groups, scoped Excel import, and account-creation paths are present.
+- Deanery assignment on groups is temporarily nullable during migration. The second phase must make it mandatory after existing groups are assigned.
+- Demo deanery administrators and the final end-to-end deanery-scope verification remain part of the rollout. See `docs/adr/001-dean-admin-role.md` and `docs/superpowers/plans/2026-10-27-dean-admin-role.md`.
+- Additional known work is tracked in `docs/backlog/`: automated smoke tests, database backups, log cleanup, report periods, class archiving, bulk graduation, destructive student deletion, and Zitadel RP-logout.
+
+Constellation 0.7.1 is still alpha software and differs from Hasura in several operators and return shapes. The verified limitations and required query conventions are documented in `AGENTS.md`.
+
+## Project conventions
+
+- Follow the requirements and architectural decisions in `AGENTS.md` and `docs/adr/`.
+- Record functional, behavioral, API, schema, configuration, and relevant documentation changes in `CHANGELOG.md`.
+- Bump `web/package.json` and the current changelog version for functional changes.
+- Run `pnpm --dir web check` after every web change; the configured Git hook and CI enforce it.

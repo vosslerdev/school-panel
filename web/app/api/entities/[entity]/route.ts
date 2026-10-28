@@ -40,7 +40,9 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
   if (!session) {
     return NextResponse.json({ ok: false, errors: [{ message: "Не авторизован" }] }, { status: 401 });
   }
-  if (session.role !== "ADMIN") {
+  // ADMIN и DEAN_ADMIN (ADR-001): границу данных задаёт не этот гейт, а
+  // permissions роли в Hasura — DEAN_ADMIN видит и правит только свой деканат
+  if (session.role !== "ADMIN" && session.role !== "DEAN_ADMIN") {
     return NextResponse.json(
       { ok: false, errors: [{ message: "Недостаточно прав" }] },
       { status: 403 },
@@ -216,8 +218,37 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
           );
         }
 
-        // Профиль и учётная запись удаляются строго по порядку: сначала профиль,
-        // затем аккаунт. Каскад снимает технические строки (устройство, ключи, сессии).
+        // Профиль и учётная запись преподавателя удаляются строго по порядку:
+        // сначала учётка, затем профиль. Порядок важен для DEAN_ADMIN — его
+        // право delete на app_user проверяется через связь teacher (свой
+        // преподаватель, ADR-001): после удаления строки профиля связь пуста
+        // и проверка не пройдёт, учётка осталась бы висеть. Каскад снимает
+        // технические строки (устройство, ключи, сессии).
+        // Учётная запись есть только у преподавателя; профиль студента самодостаточен.
+        if (cfg.userLinked) {
+          const account = await gql<{ delete_app_user_by_pk?: { id: number } | null }>(
+            `mutation Del($id: Int!) { delete_app_user_by_pk(id: $id) { id } }`,
+            { id },
+          );
+          if (account.errors) {
+            return NextResponse.json(account);
+          }
+          if (!account.data?.delete_app_user_by_pk) {
+            // не удалилась: либо прав нет (чужой преподаватель у DEAN_ADMIN),
+            // либо учётки вовсе нет — различаем, чтобы не блокировать удаление
+            // профиля-сироты (исторические данные)
+            const exists = await gqlAdmin<{ app_user_by_pk?: { id: number } | null }>(
+              `query Acc($id: Int!) { app_user_by_pk(id: $id) { id } }`,
+              { id },
+            );
+            if (exists.data?.app_user_by_pk) {
+              return NextResponse.json(
+                { ok: false, errors: [{ message: "Недостаточно прав на удаление этой учётной записи" }] },
+                { status: 403 },
+              );
+            }
+          }
+        }
         const profile = await gql<{ delete_teacher_by_pk?: Row | null; delete_student_by_pk?: Row | null }>(
           buildDeleteMutation(cfg),
           { id },
@@ -230,13 +261,6 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         }
         if (!profile.data || (!profile.data.delete_teacher_by_pk && !profile.data.delete_student_by_pk)) {
           return NextResponse.json({ ok: false, errors: [{ message: "Профиль не найден" }], status: 404 });
-        }
-        // Учётная запись есть только у преподавателя; профиль студента самодостаточен.
-        if (cfg.userLinked) {
-          const account = await gql(`mutation Del($id: Int!) { delete_app_user_by_pk(id: $id) { id } }`, { id });
-          if (account.errors) {
-            return NextResponse.json(account);
-          }
         }
         await writeAudit(sessionActor(session), {
           action: "delete",
