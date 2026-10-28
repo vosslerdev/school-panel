@@ -1,5 +1,5 @@
 import "./globals.css";
-import { Geist } from "next/font/google";
+import { Manrope } from "next/font/google";
 
 import { SoundEffects } from "@/components/ui/sound";
 import { SoundToasts } from "@/components/SoundToasts";
@@ -8,7 +8,10 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/theme-provider";
 import { cn } from "@/lib/utils";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
+const manrope = Manrope({
+  subsets: ["latin", "cyrillic"],
+  variable: "--font-sans",
+});
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
@@ -16,12 +19,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     // компонент Tooltip падает на этапе рендера («must be used within
     // TooltipProvider») и тянет за собой весь layout панели.
     <TooltipProvider delayDuration={200}>
-      <html lang="ru" className={cn("font-sans", geist.variable)} suppressHydrationWarning>
+      <html lang="ru" className={cn("font-sans", manrope.variable)} suppressHydrationWarning>
         {/* SoundEffects — слой звуков интерфейса (@kobra/sound): один слушатель на
             документ, читает data-slot/data-sound на нажатом элементе. Браузер
             держит звук до первого клика, поэтому самый первый отклик не слышен —
             это ожидаемое поведение, а не ошибка. */}
-        <body className="font-sans text-foreground antialiased">
+        <body className="font-sans text-foreground antialiased tracking-tight">
           <ThemeProvider
             attribute="class"
             defaultTheme="system"
