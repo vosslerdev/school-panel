@@ -698,6 +698,8 @@ export interface ProfileCard {
   place: string | null;
   /** непосредственный руководитель */
   superior: string | null;
+  /** деканат учётки DEAN_ADMIN; у остальных ролей нет */
+  deanery?: string | null;
 }
 
 const PROFILE_QUERY = `

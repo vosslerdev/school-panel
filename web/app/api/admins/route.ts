@@ -6,10 +6,12 @@ import { getSession } from "@/lib/session";
 import { prepareEmail, validatePassword } from "@/lib/validation";
 
 /**
- * Создание ещё одной учётной записи администратора (решение владельца:
- * до пяти администраторов). Пароль задаёт тот, кто создаёт, — новый
- * администратор входит им по почте на /login. Сброс пароля учётной записи
- * ADMIN в веб-клиенте закрыт, его делает `scripts/create_user.py --reset`.
+ * Создание учётной записи администратора: глобальной (решение владельца:
+ * до пяти) или, с `deaneryId`, администратора деканата (ADR-001, роль
+ * DEAN_ADMIN — видит только свой деканат, лимит на них не действует).
+ * Пароль задаёт тот, кто создаёт, — новый администратор входит им по почте
+ * на /login. Сброс пароля учётной записи в веб-клиенте закрыт, его делает
+ * `scripts/create_user.py --reset`.
  */
 export async function POST(req: Request) {
   const session = await getSession();
@@ -20,7 +22,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ errors: [{ message: "Недостаточно прав" }] }, { status: 403 });
   }
 
-  const body = (await req.json().catch(() => ({}))) as { email?: string; password?: string };
+  const body = (await req.json().catch(() => ({}))) as {
+    email?: string;
+    password?: string;
+    deaneryId?: number | string | null;
+  };
   const prepared = prepareEmail(String(body.email ?? ""));
   if ("error" in prepared) {
     return NextResponse.json({ errors: [{ message: prepared.error }] }, { status: 400 });
@@ -31,7 +37,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ errors: [{ message: passwordProblem }] }, { status: 400 });
   }
 
-  const result = await createAdmin(prepared.email, password);
+  // ADR-001: деканат в теле → учётка DEAN_ADMIN, привязанная к нему
+  let deaneryId: number | undefined;
+  if (body.deaneryId !== undefined && body.deaneryId !== null && body.deaneryId !== "") {
+    const id = Number(body.deaneryId);
+    if (!Number.isInteger(id) || id <= 0) {
+      return NextResponse.json({ errors: [{ message: "Некорректный деканат" }] }, { status: 400 });
+    }
+    deaneryId = id;
+  }
+
+  const result = await createAdmin(prepared.email, password, deaneryId === undefined ? {} : { deaneryId });
   if (!result.ok) {
     return NextResponse.json({ errors: [{ message: result.message }] }, { status: 400 });
   }
@@ -40,8 +56,8 @@ export async function POST(req: Request) {
     action: "create",
     entity: "app_user",
     entityId: result.id,
-    summary: `Создание: администратор ${result.email}`,
-    meta: { email: result.email },
+    summary: `Создание: ${deaneryId ? "администратор деканата" : "администратор"} ${result.email}`,
+    meta: { email: result.email, ...(deaneryId ? { deaneryId } : {}) },
   });
   return NextResponse.json({ ok: true, data: { id: result.id, email: result.email } });
 }

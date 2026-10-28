@@ -211,10 +211,10 @@ function ProfileBadges({ user }: { user: ProfileCard }) {
   );
 }
 
-/** Подпись под ФИО: должность, иначе кафедра, иначе роль. Пустая строка из БД
- *  пропускается — иначе подпись была бы пустой. */
+/** Подпись под ФИО: должность, иначе кафедра, иначе деканат (DEAN_ADMIN),
+ *  иначе роль. Пустая строка из БД пропускается — иначе подпись была бы пустой. */
 function subtitleOf(user: ProfileCard): string {
-  return [user.position, user.place].find((v) => !!v) ?? ROLE_LABEL[user.kind];
+  return [user.position, user.place, user.deanery].find((v) => !!v) ?? ROLE_LABEL[user.kind];
 }
 
 function credentialsOf(user: ProfileCard): string | null {
