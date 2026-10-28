@@ -373,7 +373,7 @@ DEAN_ADMIN_WRITE = [
     ("teacher", "update", TD),
     ("teacher", "delete", TD),
     ("app_user", "insert", {"_and": [{"role": {"_eq": "TEACHER"}}, {"teacher": TD}]},
-     ["email", "password_hash", "role", "name", "avatar", "bio", "gift_prefs"]),
+     ["email", "password_hash", "password_temporary", "role", "name", "avatar", "bio", "gift_prefs"]),
     ("app_user", "update", {"_or": [{"id": ME}, {"teacher": TD}]}, ["email"]),
     ("teacher_login_key", "insert", {"teacher": TD}),
     ("teacher_login_key", "update", {"teacher": TD}),

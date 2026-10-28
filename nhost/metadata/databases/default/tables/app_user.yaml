@@ -29,6 +29,7 @@ insert_permissions:
       columns:
         - email
         - password_hash
+        - password_temporary
         - role
         - name
         - avatar
