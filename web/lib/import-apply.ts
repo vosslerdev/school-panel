@@ -33,9 +33,9 @@ export interface MissingTeacher {
   suggested_email: string;
 }
 
-async function fetchRows(table: string): Promise<Row[]> {
-  const res = await gqlAdmin<{ items: Row[] }>(
-    `query Q { items: ${table}(order_by: { id: asc }) { id name } }`,
+async function fetchRows<T extends Row = Row>(table: string, fields = "id name"): Promise<T[]> {
+  const res = await gqlAdmin<{ items: T[] }>(
+    `query Q { items: ${table}(order_by: { id: asc }) { ${fields} } }`,
   );
   if (res.errors || !res.data) throw new Error(res.errors?.[0].message ?? "Ошибка запроса");
   return res.data.items;
@@ -54,7 +54,7 @@ export async function buildPreview(
   const [groups, teachers, disciplines] = await Promise.all([
     fetchRows("study_group"),
     fetchRows("teacher"),
-    fetchRows("discipline"),
+    fetchRows<Row & { group_id: number }>("discipline", "id name group_id"),
   ]);
   const groupByName = new Map(groups.map((g) => [norm(g.name), g]));
   const missing = new Map<string, MissingTeacher>();
@@ -79,9 +79,9 @@ export async function buildPreview(
         skip_reason = "в файле не указан преподаватель";
       }
     } else {
-      // точное соответствие (имя, группа, преподаватель) проверяется на apply;
-      // в превью отмечаем «new», если дисциплины с таким именем ещё нет
-      discipline_status = disciplines.some((d) => norm(d.name) === norm(c.discipline_name))
+      discipline_status = disciplines.some(
+        (d) => norm(d.name) === norm(c.discipline_name) && d.group_id === group?.id,
+      )
         ? "exists"
         : "new";
     }
@@ -200,32 +200,42 @@ export async function applyImport({ classes, createTeachers, deaneryId }: ApplyI
   }
 
   const existing = await gqlAdmin<{
-    items: { discipline_id: number; date: string; time_start: string; room: string | null }[];
-  }>(`query C { items: class { discipline_id date time_start room } }`);
+    items: { discipline_id: number; date: string; time_start: string; room: string | null; teacher_id: number | null; kind: string | null }[];
+  }>(`query C { items: class { discipline_id date time_start room teacher_id kind } }`);
   if (existing.errors || !existing.data) {
     throw new Error(existing.errors?.[0].message ?? "Ошибка запроса занятий");
   }
-  // Аудитория входит в ключ: две подгруппы могут вести один предмет одним
-  // преподавателем в разных аудиториях — это две параллельные пары, а не дубль.
-  const classKeys = new Set(
-    existing.data.items.map(
-      (c) => `${c.discipline_id}|${c.date}|${normTime(c.time_start)}|${c.room ?? ""}`.toLowerCase(),
-    ),
+  const classKey = (c: { discipline_id: number; date: string; time_start: string; room: string | null; teacher_id: number | null; kind: string | null }) =>
+    `${c.discipline_id}|${c.date}|${normTime(c.time_start)}|${c.room ?? ""}|${c.teacher_id ?? ""}|${norm(c.kind ?? "")}`;
+  const classKeys = new Set(existing.data.items.map(classKey));
+  // У пар, импортированных до появления class.kind, тип неизвестен. Такая
+  // историческая запись считается дублём того же ведущего в том же слоте.
+  const legacyClassKeys = new Set(
+    existing.data.items
+      .filter((c) => !c.kind)
+      .map((c) => `${c.discipline_id}|${c.date}|${normTime(c.time_start)}|${c.room ?? ""}|${c.teacher_id ?? ""}`.toLowerCase()),
   );
 
-  // ключи дисциплин: имя|группа|преподаватель. Один запрос сразу со всеми
-  // полями: раньше два независимых списка сшивались по индексу массива, при
-  // несовпадении порядка пары пропускались — импорт пересоздавал существующие
-  // дисциплины (дубли, см. миграцию 1793340800000_discipline_unique).
-  const disciplineByTriple = new Map<string, number>();
+  const disciplineByPair = new Map<string, number>();
   const disciplineMeta = await gqlAdmin<{
-    items: { id: number; name: string; group_id: number; teacher_id: number }[];
-  }>(`query D { items: discipline { id name group_id teacher_id } }`);
+    items: { id: number; name: string; group_id: number }[];
+  }>(`query D { items: discipline { id name group_id } }`);
   if (disciplineMeta.errors || !disciplineMeta.data) {
     throw new Error(disciplineMeta.errors?.[0].message ?? "Ошибка запроса дисциплин");
   }
   for (const d of disciplineMeta.data.items) {
-    disciplineByTriple.set(`${norm(d.name)}|${d.group_id}|${d.teacher_id}`, d.id);
+    disciplineByPair.set(`${norm(d.name)}|${d.group_id}`, d.id);
+  }
+
+  const assignments = new Map<string, boolean>();
+  const assignmentMeta = await gqlAdmin<{
+    items: { discipline_id: number; teacher_id: number; teaches_lab: boolean }[];
+  }>(`query A { items: discipline_teacher { discipline_id teacher_id teaches_lab } }`);
+  if (assignmentMeta.errors || !assignmentMeta.data) {
+    throw new Error(assignmentMeta.errors?.[0].message ?? "Ошибка запроса назначений");
+  }
+  for (const a of assignmentMeta.data.items) {
+    assignments.set(`${a.discipline_id}|${a.teacher_id}`, a.teaches_lab);
   }
 
   for (const c of classes) {
@@ -262,8 +272,8 @@ export async function applyImport({ classes, createTeachers, deaneryId }: ApplyI
       continue;
     }
 
-    const tkey = `${norm(c.discipline_name)}|${gid}|${teacher.id}`;
-    let did = disciplineByTriple.get(tkey);
+    const dkey = `${norm(c.discipline_name)}|${gid}`;
+    let did = disciplineByPair.get(dkey);
     if (!did) {
       const res = await gqlAdmin<{ row: Row }>(
         `mutation I($name: String!, $t: Int!, $g: Int!) {
@@ -274,21 +284,45 @@ export async function applyImport({ classes, createTeachers, deaneryId }: ApplyI
       if (res.errors || !res.data) {
         throw new Error(res.errors?.[0].message ?? "Ошибка создания дисциплины");
       }
-      disciplineByTriple.set(tkey, res.data.row.id);
+      disciplineByPair.set(dkey, res.data.row.id);
       did = res.data.row.id;
       created_disciplines++;
     }
 
-    const ckey = `${did}|${c.date}|${normTime(c.time_start)}|${c.room}`.toLowerCase();
-    if (classKeys.has(ckey)) {
+    const akey = `${did}|${teacher.id}`;
+    const teachesLab = norm(c.kind).startsWith("лаб");
+    const hadAssignment = assignments.has(akey);
+    if (!hadAssignment || (teachesLab && !assignments.get(akey))) {
+      const res = hadAssignment
+        ? await gqlAdmin(
+            `mutation A($d: Int!, $t: Int!) {
+  update_discipline_teacher_by_pk(pk_columns: { discipline_id: $d, teacher_id: $t }, _set: { teaches_lab: true }) { discipline_id }
+}`,
+            { d: did, t: teacher.id },
+          )
+        : await gqlAdmin(
+            `mutation A($d: Int!, $t: Int!, $lab: Boolean!) {
+  insert_discipline_teacher_one(object: { discipline_id: $d, teacher_id: $t, teaches_lab: $lab }) { discipline_id }
+}`,
+            { d: did, t: teacher.id, lab: teachesLab },
+          );
+      if (res.errors) throw new Error(res.errors[0].message);
+      assignments.set(akey, teachesLab || Boolean(assignments.get(akey)));
+    }
+
+    const kind = String(c.kind ?? "").trim() || null;
+    const classRow = { discipline_id: did, date: c.date, time_start: c.time_start, room: c.room, teacher_id: teacher.id, kind };
+    const ckey = classKey(classRow);
+    const legacyKey = `${did}|${c.date}|${normTime(c.time_start)}|${c.room}|${teacher.id}`.toLowerCase();
+    if (classKeys.has(ckey) || legacyClassKeys.has(legacyKey)) {
       duplicates++;
       continue;
     }
     const res = await gqlAdmin(
-      `mutation I($d: Int!, $date: date!, $s: time!, $e: time!, $r: String!) {
-  insert_class_one(object: { discipline_id: $d, date: $date, time_start: $s, time_end: $e, room: $r }) { id }
+      `mutation I($d: Int!, $date: date!, $s: time!, $e: time!, $r: String!, $t: Int!, $kind: String) {
+  insert_class_one(object: { discipline_id: $d, date: $date, time_start: $s, time_end: $e, room: $r, teacher_id: $t, kind: $kind }) { id }
 }`,
-      { d: did, date: c.date, s: c.time_start, e: c.time_end, r: c.room },
+      { d: did, date: c.date, s: c.time_start, e: c.time_end, r: c.room, t: teacher.id, kind },
     );
     if (res.errors) throw new Error(res.errors[0].message);
     classKeys.add(ckey);

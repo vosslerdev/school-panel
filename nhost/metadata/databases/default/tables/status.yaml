@@ -26,14 +26,28 @@ insert_permissions:
       check:
         _and:
           - class:
-              discipline:
-                teacher_id:
-                  _eq: X-Hasura-User-Id
+              _or:
+                - teacher_id:
+                    _eq: X-Hasura-User-Id
+                - _and:
+                    - teacher_id:
+                        _is_null: true
+                    - discipline:
+                        _or:
+                          - teacher_id:
+                              _eq: X-Hasura-User-Id
+                          - teacher_assignments:
+                              teacher_id:
+                                _eq: X-Hasura-User-Id
           - student:
               group:
                 disciplines:
-                  teacher_id:
-                    _eq: X-Hasura-User-Id
+                  _or:
+                    - teacher_id:
+                        _eq: X-Hasura-User-Id
+                    - teacher_assignments:
+                        teacher_id:
+                          _eq: X-Hasura-User-Id
       columns: "*"
 select_permissions:
   - role: ADMIN
@@ -79,14 +93,34 @@ update_permissions:
       columns: "*"
       filter:
         class:
-          discipline:
-            teacher_id:
-              _eq: X-Hasura-User-Id
+          _or:
+            - teacher_id:
+                _eq: X-Hasura-User-Id
+            - _and:
+                - teacher_id:
+                    _is_null: true
+                - discipline:
+                    _or:
+                      - teacher_id:
+                          _eq: X-Hasura-User-Id
+                      - teacher_assignments:
+                          teacher_id:
+                            _eq: X-Hasura-User-Id
       check:
         class:
-          discipline:
-            teacher_id:
-              _eq: X-Hasura-User-Id
+          _or:
+            - teacher_id:
+                _eq: X-Hasura-User-Id
+            - _and:
+                - teacher_id:
+                    _is_null: true
+                - discipline:
+                    _or:
+                      - teacher_id:
+                          _eq: X-Hasura-User-Id
+                      - teacher_assignments:
+                          teacher_id:
+                            _eq: X-Hasura-User-Id
 delete_permissions:
   - role: ADMIN
     permission:

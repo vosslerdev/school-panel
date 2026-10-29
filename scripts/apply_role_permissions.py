@@ -61,6 +61,7 @@ TEACHER = [
     # Расписание: свои занятия (P1.3), но отчёт по студенту показывает дату и
     # время занятий всех преподавателей (P2.2)
     ("discipline", "select", {}),
+    ("discipline_teacher", "select", {}),
     ("class", "select", {}),
     # Отчёт «Студенты»: все академические группы (P2.2), их студенты и
     # суммарные пропуски каждого
@@ -69,14 +70,24 @@ TEACHER = [
     ("status", "select", {}),
 ]
 
+# Дисциплина доступна преподавателю по любому штатному назначению, а не только
+# по основному teacher_id. У пары фактический преподаватель хранится в teacher_id;
+# fallback нужен для исторических строк и ручных записей без назначения.
+OWNER = {"teacher_id": ME}
+OWN = {"_or": [OWNER, {"teacher_assignments": {"teacher_id": ME}}]}
+CLASS_TAUGHT = {"_or": [
+    {"teacher_id": ME},
+    {"_and": [{"teacher_id": {"_is_null": True}}, {"discipline": OWN}]},
+]}
+
 # Запись: отметка посещаемости — только по своим занятиям (P1.4); состав
 # курируемой группы ведёт куратор (решение владельца, CHANGELOG).
 TEACHER_WRITE = [
     ("status", "insert", {"_and": [
-        {"class": {"discipline": {"teacher_id": ME}}},
-        {"student": {"group": {"disciplines": {"teacher_id": ME}}}},
+        {"class": CLASS_TAUGHT},
+        {"student": {"group": {"disciplines": OWN}}},
     ]}),
-    ("status", "update", {"class": {"discipline": {"teacher_id": ME}}}),
+    ("status", "update", {"class": CLASS_TAUGHT}),
 ]
 
 CURATOR = {"group": {"curator_id": ME}}
@@ -86,13 +97,14 @@ TEACHER_WRITE += [
     ("student", "delete", CURATOR),
 ]
 
-# Свои дисциплины преподаватель ведёт сам: добавляет предмет, переименовывает,
-# привязывает группы (решение владельца, CHANGELOG) — граница: только свои строки.
-OWN = {"teacher_id": ME}
+# Штатный со-преподаватель управляет дисциплиной и своим назначением; удалить
+# всю общую дисциплину может только её основной владелец.
 TEACHER_WRITE += [
-    ("discipline", "insert", OWN),
+    ("discipline", "insert", OWNER),
     ("discipline", "update", OWN),
-    ("discipline", "delete", OWN),
+    ("discipline", "delete", OWNER),
+    ("discipline_teacher", "insert", {"teacher_id": ME}),
+    ("discipline_teacher", "delete", {"teacher_id": ME}),
 ]
 
 # Профиль: ФИО, телефон, работа, аватар, био и подарки живут в профиле
@@ -108,19 +120,11 @@ TEACHER_WRITE += [
     ]),
 ]
 
-# Своё расписание: преподаватель добавляет пары вручную, но только
-# в дисциплины, которые ведёт сам (check по владельцу дисциплины).
+# Своё расписание: преподаватель добавляет пары в любую дисциплину, на которую
+# назначен. Правку выполняет со-преподаватель дисциплины или фактический ведущий.
 TEACHER_WRITE += [
-    ("class", "insert", {"discipline": {"teacher_id": ME}}),
-]
-
-# Редактирование пар (решение владельца 2026-10-21): владелец дисциплины
-# или назначенный преподаватель пары — замещающий тоже правит свою пару.
-TEACHER_WRITE += [
-    ("class", "update", {"_or": [
-        {"discipline": {"teacher_id": ME}},
-        {"teacher_id": ME},
-    ]}),
+    ("class", "insert", {"discipline": OWN}),
+    ("class", "update", {"_or": [{"discipline": OWN}, CLASS_TAUGHT]}),
 ]
 
 # Тикеты поддержки из раздела «Помощь»: создать и прочитать свои. Ответ
@@ -151,10 +155,9 @@ SGD = {"student": GD}
 # deanery_id администратора деканата. Используется для пользователей, тикетов
 # и аудита: DEAN_ADMIN — полный администратор внутри своего namespace.
 DU = {"_or": [{"teacher": TD}, {"deanery_id": DE}]}
-# занятие связано с деканатом через группу дисциплины, владельца дисциплины
-# или назначенного замещающего (class.teacher_id). Ветка замещающего —
-# {"teacher": TD}: голый TD на class искал бы несуществующую связь
-# class.department.
+# Дисциплина связана с деканатом через группу или любого назначенного
+# преподавателя; у пары дополнительно учитывается фактический ведущий.
+DISC = {"_or": [GD, {"teacher": TD}, {"teacher_assignments": {"teacher": TD}}]}
 CLS = {
     "_or": [{"discipline": GD}, {"teacher": TD}, {"discipline": {"teacher": TD}}],
 }
@@ -165,7 +168,7 @@ DEAN_ADMIN = [
     ("study_group", "select", {"deanery_id": DE}),
     ("student", "select", GD),
     # свои преподаватели + сквозные: кто ведёт занятия у групп деканата
-    ("teacher", "select", {"_or": [TD, {"disciplines": GD}]}),
+    ("teacher", "select", {"_or": [TD, {"disciplines": GD}, {"discipline_assignments": {"discipline": GD}}]}),
     # своя учётка, преподаватели и администраторы своего деканата;
     # password_hash не отдаём
     ("app_user", "select", {"_or": [{"id": ME}, DU]},
@@ -173,7 +176,8 @@ DEAN_ADMIN = [
     ("teacher_login_key", "select", {"teacher": TD}),
     ("device", "select", {"teacher": TD}),
     ("device_invitation", "select", {"teacher": TD}),
-    ("discipline", "select", {"_or": [GD, {"teacher": TD}]}),
+    ("discipline", "select", DISC),
+    ("discipline_teacher", "select", {"_or": [{"discipline": DISC}, {"teacher": TD}]}),
     ("class", "select", CLS),
     # полные отчёты: все отметки студентов деканата
     ("status", "select", SGD),
@@ -219,9 +223,12 @@ DEAN_ADMIN_WRITE = [
     ("device_invitation", "update", {"teacher": TD}),
     ("device_invitation", "delete", {"teacher": TD}),
     # учебный процесс в границах чтения
-    ("discipline", "insert", {"_or": [GD, {"teacher": TD}]}),
-    ("discipline", "update", {"_or": [GD, {"teacher": TD}]}),
-    ("discipline", "delete", {"_or": [GD, {"teacher": TD}]}),
+    ("discipline", "insert", DISC),
+    ("discipline", "update", DISC),
+    ("discipline", "delete", DISC),
+    ("discipline_teacher", "insert", {"_or": [{"discipline": DISC}, {"teacher": TD}]}),
+    ("discipline_teacher", "update", {"_or": [{"discipline": DISC}, {"teacher": TD}]}),
+    ("discipline_teacher", "delete", {"_or": [{"discipline": DISC}, {"teacher": TD}]}),
     ("class", "insert", CLS),
     ("class", "update", CLS),
     ("class", "delete", CLS),

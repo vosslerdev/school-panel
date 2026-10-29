@@ -42,12 +42,14 @@ interface ClassItem {
   time_start: string;
   time_end: string;
   room: string;
+  kind: string | null;
   teacher_id: number | null;
   substitution_reason: string | null;
   discipline: {
     id: number;
     name: string;
     teacher_id: number;
+    teacher_assignments: { teacher_id: number }[];
     group: { id: number; name: string };
   };
 }
@@ -218,7 +220,7 @@ function ScheduleCalendarLoaded({
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
   }, []);
-  const [disciplines, setDisciplines] = useState<{ id: number; label: string }[]>([]);
+  const [disciplines, setDisciplines] = useState<{ id: number; label: string; teacher_ids: number[] }[]>([]);
   const [form, setForm] = useState({ discipline_id: "", date: new Date().toISOString().slice(0, 10), time_start: "09:00", time_end: "10:30", room: "", pair_teacher_id: "", substitution_reason: "" });
   // преподаватели для замены (болезнь, отпуск и т.п.) и диалог редактирования пары
   const [pairTeachers, setPairTeachers] = useState<{ id: number; name: string }[]>([]);
@@ -226,6 +228,7 @@ function ScheduleCalendarLoaded({
     classId: number;
     disciplineLabel: string;
     disciplineTeacherId: number;
+    disciplineTeacherIds: number[];
     date: string;
     time_start: string;
     time_end: string;
@@ -235,6 +238,11 @@ function ScheduleCalendarLoaded({
     substitution_reason_db: string | null;
   }>(null);
   const [editBusy, setEditBusy] = useState(false);
+  const createTeacherIds = disciplines.find((d) => d.id === Number(form.discipline_id))?.teacher_ids ?? [];
+  const createRequiresReason = Boolean(form.pair_teacher_id) && !createTeacherIds.includes(Number(form.pair_teacher_id));
+  const editRequiresReason = edit
+    ? !edit.disciplineTeacherIds.includes(Number(edit.pair_teacher_id))
+    : false;
 
   useEffect(() => {
     void fetch("/api/teacher", {
@@ -256,11 +264,11 @@ function ScheduleCalendarLoaded({
       body: JSON.stringify({ action: "subjects_manage", teacher_id: teacherId }),
     })
       .then((r) => r.json())
-      .then((res: { data?: { subjects: { name: string; groups: { id: number; group_name: string }[] }[] } }) => {
+      .then((res: { data?: { subjects: { name: string; groups: { id: number; group_name: string; teacher_ids: number[] }[] }[] } }) => {
         if (res.data)
           setDisciplines(
             res.data.subjects.flatMap((s) =>
-              s.groups.map((g) => ({ id: g.id, label: `${s.name} · ${g.group_name}` })),
+              s.groups.map((g) => ({ id: g.id, label: `${s.name} · ${g.group_name}`, teacher_ids: g.teacher_ids })),
             ),
           );
       });
@@ -529,7 +537,7 @@ function ScheduleCalendarLoaded({
                 </SelectContent>
               </Select>
             </div>
-            {form.pair_teacher_id && form.pair_teacher_id !== String(teacherId) && (
+            {createRequiresReason && (
               <div className="grid gap-1.5">
                 <Label>
                   Причина замены <span className="text-destructive">*</span>
@@ -567,9 +575,7 @@ function ScheduleCalendarLoaded({
                 busy ||
                 !form.discipline_id ||
                 !form.date ||
-                (Boolean(form.pair_teacher_id) &&
-                  form.pair_teacher_id !== String(teacherId) &&
-                  !form.substitution_reason.trim())
+                (createRequiresReason && !form.substitution_reason.trim())
               }
               onClick={() => void createClass()}
             >
@@ -688,9 +694,8 @@ function ScheduleCalendarLoaded({
                         ? {
                             ...p,
                             pair_teacher_id: v,
-                            // смена преподавателя сбрасывает прежнюю причину
                             substitution_reason:
-                              v === String(p.disciplineTeacherId) ? "" : p.substitution_reason || "",
+                              p.disciplineTeacherIds.includes(Number(v)) ? "" : p.substitution_reason || "",
                           }
                         : p
                     )
@@ -703,13 +708,13 @@ function ScheduleCalendarLoaded({
                     {pairTeachers.map((t) => (
                       <SelectItem key={t.id} value={String(t.id)}>
                         {t.name}
-                        {t.id === edit.disciplineTeacherId ? " (по дисциплине)" : ""}
+                        {t.id === edit.disciplineTeacherId ? " (основной)" : ""}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
-              {edit.pair_teacher_id !== String(edit.disciplineTeacherId) && (
+              {editRequiresReason && (
                 <div className="grid gap-1.5">
                   <Label>
                     Причина замены <span className="text-destructive">*</span>
@@ -728,8 +733,7 @@ function ScheduleCalendarLoaded({
                 disabled={
                   editBusy ||
                   !edit.date ||
-                  (edit.pair_teacher_id !== String(edit.disciplineTeacherId) &&
-                    !edit.substitution_reason.trim())
+                  (editRequiresReason && !edit.substitution_reason.trim())
                 }
                 onClick={() => void saveEdit()}
               >
@@ -749,6 +753,7 @@ function ScheduleCalendarLoaded({
                 <>
                   Группа {c.discipline.group.name} · {ruDate} · {c.time_start.slice(0, 5)}–
                   {c.time_end.slice(0, 5)} · аудитория {c.room}
+                  {c.kind && <> · {c.kind}</>}
                 </>
               )}
             </DialogDescription>
@@ -770,6 +775,10 @@ function ScheduleCalendarLoaded({
                     classId: c.id,
                     disciplineLabel: c.discipline.name,
                     disciplineTeacherId: Number(c.discipline.teacher_id),
+                    disciplineTeacherIds: [...new Set([
+                      Number(c.discipline.teacher_id),
+                      ...c.discipline.teacher_assignments.map((a) => a.teacher_id),
+                    ])],
                     date: c.date,
                     time_start: c.time_start.slice(0, 5),
                     time_end: c.time_end.slice(0, 5),

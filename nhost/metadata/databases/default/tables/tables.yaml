@@ -8,6 +8,7 @@
 - "!include device_invitation.yaml"
 - "!include device_nonce.yaml"
 - "!include discipline.yaml"
+- "!include discipline_teacher.yaml"
 - "!include status.yaml"
 - "!include student.yaml"
 - "!include study_group.yaml"

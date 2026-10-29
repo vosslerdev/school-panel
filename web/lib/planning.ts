@@ -40,7 +40,19 @@ interface ClassRow {
 const PLAN_QUERY = `
   query Plan($t: Int!, $from: date!) {
     items: class(
-      where: { discipline: { teacher_id: { _eq: $t } }, date: { _gte: $from } }
+      where: { _and: [
+        { date: { _gte: $from } },
+        { _or: [
+          { teacher_id: { _eq: $t } },
+          { _and: [
+            { teacher_id: { _is_null: true } },
+            { discipline: { _or: [
+              { teacher_id: { _eq: $t } },
+              { teacher_assignments: { teacher_id: { _eq: $t } } }
+            ] } }
+          ] }
+        ] }
+      ] }
       order_by: { date: asc, time_start: asc }
       limit: ${PLAN_LIST_LIMIT}
     ) {
@@ -79,16 +91,29 @@ export async function deletePlannedClass(
   run: Runner = gql,
 ): Promise<void> {
   const found = await run<{
-    row: { id: number; discipline: { teacher_id: number }; statuses: unknown[] } | null;
+    row: {
+      id: number;
+      teacher_id: number | null;
+      discipline: { teacher_id: number; teacher_assignments: { teacher_id: number }[] };
+      statuses: unknown[];
+    } | null;
   }>(
     `query PlanOne($id: Int!) {
-  row: class_by_pk(id: $id) { id discipline { teacher_id } statuses { student_id } }
+  row: class_by_pk(id: $id) {
+    id teacher_id
+    discipline { teacher_id teacher_assignments { teacher_id } }
+    statuses { student_id }
+  }
 }`,
     { id: classId },
   );
   if (found.errors || !found.data?.row) throw new Error("Пара не найдена");
   const row = found.data.row;
-  if (Number(row.discipline.teacher_id) !== teacherId) {
+  const own = row.teacher_id === teacherId || (row.teacher_id === null && (
+    row.discipline.teacher_id === teacherId ||
+    row.discipline.teacher_assignments.some((a) => a.teacher_id === teacherId)
+  ));
+  if (!own) {
     throw new Error("Пара принадлежит другому преподавателю");
   }
   if (row.statuses.length > 0) {

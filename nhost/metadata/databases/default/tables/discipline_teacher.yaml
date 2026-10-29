@@ -1,0 +1,159 @@
+table:
+  name: discipline_teacher
+  schema: public
+object_relationships:
+  - name: discipline
+    using:
+      foreign_key_constraint_on: discipline_id
+  - name: teacher
+    using:
+      foreign_key_constraint_on: teacher_id
+insert_permissions:
+  - role: ADMIN
+    permission:
+      check: {}
+      columns: "*"
+  - role: DEAN_ADMIN
+    permission:
+      check:
+        _or:
+          - discipline:
+              _or:
+                - group:
+                    deanery_id:
+                      _eq: X-Hasura-Deanery-Id
+                - teacher:
+                    department:
+                      deanery_id:
+                        _eq: X-Hasura-Deanery-Id
+                - teacher_assignments:
+                    teacher:
+                      department:
+                        deanery_id:
+                          _eq: X-Hasura-Deanery-Id
+          - teacher:
+              department:
+                deanery_id:
+                  _eq: X-Hasura-Deanery-Id
+      columns: "*"
+  - role: TEACHER
+    permission:
+      check:
+        teacher_id:
+          _eq: X-Hasura-User-Id
+      columns: "*"
+select_permissions:
+  - role: ADMIN
+    permission:
+      columns: "*"
+      filter: {}
+      allow_aggregations: true
+  - role: DEAN_ADMIN
+    permission:
+      columns: "*"
+      filter:
+        _or:
+          - discipline:
+              _or:
+                - group:
+                    deanery_id:
+                      _eq: X-Hasura-Deanery-Id
+                - teacher:
+                    department:
+                      deanery_id:
+                        _eq: X-Hasura-Deanery-Id
+                - teacher_assignments:
+                    teacher:
+                      department:
+                        deanery_id:
+                          _eq: X-Hasura-Deanery-Id
+          - teacher:
+              department:
+                deanery_id:
+                  _eq: X-Hasura-Deanery-Id
+      allow_aggregations: true
+  - role: TEACHER
+    permission:
+      columns: "*"
+      filter: {}
+      allow_aggregations: true
+update_permissions:
+  - role: ADMIN
+    permission:
+      columns: "*"
+      filter: {}
+      check: {}
+  - role: DEAN_ADMIN
+    permission:
+      columns: "*"
+      filter:
+        _or:
+          - discipline:
+              _or:
+                - group:
+                    deanery_id:
+                      _eq: X-Hasura-Deanery-Id
+                - teacher:
+                    department:
+                      deanery_id:
+                        _eq: X-Hasura-Deanery-Id
+                - teacher_assignments:
+                    teacher:
+                      department:
+                        deanery_id:
+                          _eq: X-Hasura-Deanery-Id
+          - teacher:
+              department:
+                deanery_id:
+                  _eq: X-Hasura-Deanery-Id
+      check:
+        _or:
+          - discipline:
+              _or:
+                - group:
+                    deanery_id:
+                      _eq: X-Hasura-Deanery-Id
+                - teacher:
+                    department:
+                      deanery_id:
+                        _eq: X-Hasura-Deanery-Id
+                - teacher_assignments:
+                    teacher:
+                      department:
+                        deanery_id:
+                          _eq: X-Hasura-Deanery-Id
+          - teacher:
+              department:
+                deanery_id:
+                  _eq: X-Hasura-Deanery-Id
+delete_permissions:
+  - role: ADMIN
+    permission:
+      filter: {}
+  - role: DEAN_ADMIN
+    permission:
+      filter:
+        _or:
+          - discipline:
+              _or:
+                - group:
+                    deanery_id:
+                      _eq: X-Hasura-Deanery-Id
+                - teacher:
+                    department:
+                      deanery_id:
+                        _eq: X-Hasura-Deanery-Id
+                - teacher_assignments:
+                    teacher:
+                      department:
+                        deanery_id:
+                          _eq: X-Hasura-Deanery-Id
+          - teacher:
+              department:
+                deanery_id:
+                  _eq: X-Hasura-Deanery-Id
+  - role: TEACHER
+    permission:
+      filter:
+        teacher_id:
+          _eq: X-Hasura-User-Id

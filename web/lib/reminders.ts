@@ -37,7 +37,19 @@ async function must<T>(res: { data?: T; errors?: { message: string }[] }): Promi
 const REMINDERS_QUERY = `
   query Reminders($t: Int!, $from: date!) {
     items: class(
-      where: { discipline: { teacher_id: { _eq: $t } }, date: { _gte: $from } }
+      where: { _and: [
+        { date: { _gte: $from } },
+        { _or: [
+          { teacher_id: { _eq: $t } },
+          { _and: [
+            { teacher_id: { _is_null: true } },
+            { discipline: { _or: [
+              { teacher_id: { _eq: $t } },
+              { teacher_assignments: { teacher_id: { _eq: $t } } }
+            ] } }
+          ] }
+        ] }
+      ] }
       order_by: { date: asc, time_start: asc }
     ) {
       id date time_start time_end room

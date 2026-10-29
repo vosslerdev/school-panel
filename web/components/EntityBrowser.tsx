@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Copy, Pencil, Plus, RotateCcw, Search, Trash
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "@/components/ui/toast";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
 import { Card } from "@/components/ui/card";
@@ -71,6 +72,21 @@ type FormValues = Record<string, string>;
 const NONE = "__none__";
 const ALL = "__all__";
 
+interface DisciplineTeacherValue {
+  teacher_id: string;
+  teaches_lab: boolean;
+}
+
+interface DisciplineAssignment {
+  teacher_id: number;
+  teaches_lab: boolean;
+  teacher: { id: number; name: string };
+}
+
+function disciplineAssignments(row: Row): DisciplineAssignment[] {
+  return Array.isArray(row.teacher_assignments) ? (row.teacher_assignments as DisciplineAssignment[]) : [];
+}
+
 // Мягкая палитра «аватаров» строк: индекс — хеш названия, поэтому цвет
 // стабилен между рендерами; фон с /15 читаем и в тёмной теме.
 const ROW_ACCENT = [
@@ -136,6 +152,7 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
   const [editing, setEditing] = useState<Row | null>(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<FormValues>({});
+  const [disciplineTeachers, setDisciplineTeachers] = useState<DisciplineTeacherValue[]>([]);
   const [formError, setFormError] = useState("");
   const [issued, setIssued] = useState<{ email: string; password: string; teacher: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -195,6 +212,7 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
       if (f.type === "enum") defaults[f.name] = f.options?.[0]?.value ?? "";
     }
     setForm(defaults);
+    setDisciplineTeachers(entity === "discipline" ? [{ teacher_id: "", teaches_lab: false }] : []);
   };
 
   const openEdit = (row: Row) => {
@@ -212,12 +230,24 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
       }
     }
     setForm(values);
+    if (entity === "discipline") {
+      const assigned = disciplineAssignments(row);
+      const primary = row.teacher && typeof row.teacher === "object" ? (row.teacher as { id: number }).id : null;
+      setDisciplineTeachers(
+        assigned.length
+          ? assigned.map((a) => ({ teacher_id: String(a.teacher_id), teaches_lab: a.teaches_lab }))
+          : primary
+            ? [{ teacher_id: String(primary), teaches_lab: false }]
+            : [],
+      );
+    }
   };
 
   const closeForm = () => {
     setCreating(false);
     setEditing(null);
     setForm({});
+    setDisciplineTeachers([]);
     setFormError("");
   };
 
@@ -226,9 +256,16 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
     setSaving(true);
     setFormError("");
 
+    const selectedTeachers = disciplineTeachers.filter((a) => a.teacher_id && a.teacher_id !== NONE);
+    const effectiveForm = entity === "discipline"
+      ? { ...form, teacher_id: selectedTeachers[0]?.teacher_id ?? "" }
+      : form;
     // Проверки те же, что на сервере (lib/validation): клиентский вариант
     // подсказывает ошибку сразу, серверный не даёт обойти её прямым запросом.
-    const problems: string[] = validateEntityData(cfg, form);
+    const problems: string[] = validateEntityData(cfg, effectiveForm);
+    if (entity === "discipline" && new Set(selectedTeachers.map((a) => a.teacher_id)).size !== selectedTeachers.length) {
+      problems.push("Один преподаватель не может быть добавлен дважды");
+    }
     if (creating && cfg.userLinked) {
       const prepared = prepareEmail(form.email ?? "");
       if ("error" in prepared) problems.push(prepared.error);
@@ -241,11 +278,15 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
 
     // Домен компании дописывается на клиенте, чтобы в БД и в списке
     // адреса выглядели одинаково.
-    const data: FormValues = cfg.userLinked && creating ? { ...form, email: withCompanyDomain(form.email ?? "") } : form;
-
+    const data: FormValues = cfg.userLinked && creating
+      ? { ...effectiveForm, email: withCompanyDomain(effectiveForm.email ?? "") }
+      : effectiveForm;
+    const teacherPayload = entity === "discipline"
+      ? { teachers: selectedTeachers.map((a) => ({ teacher_id: Number(a.teacher_id), teaches_lab: a.teaches_lab })) }
+      : {};
     const payload = creating
-      ? { action: "create", data }
-      : { action: "update", id: editing!.id, data: form };
+      ? { action: "create", data, ...teacherPayload }
+      : { action: "update", id: editing!.id, data, ...teacherPayload };
     const res = await api<{ generatedPassword?: string }>(entity, payload);
     setSaving(false);
     if (res.errors) {
@@ -306,11 +347,12 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
       const items = options[f.refEntity!] ?? [];
       if (f.refEntity !== "discipline") return items;
       return items.map((o) => {
-        const row = o as Option & {
-          group?: { name?: string } | null;
-          teacher?: { name?: string } | null;
-        };
-        const context = [row.group?.name, row.teacher?.name].filter(Boolean).join(" · ");
+        const row = o as Option & Row;
+        const teachers = disciplineAssignments(row).map((a) => a.teacher.name).join(", ");
+        const group = row.group && typeof row.group === "object"
+          ? String((row.group as { name?: string }).name ?? "")
+          : "";
+        const context = [group, teachers].filter(Boolean).join(" · ");
         return { ...o, label: context ? `${o.label} · ${context}` : o.label };
       });
     },
@@ -497,6 +539,19 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
                               </div>
                             </div>
                           </TableCell>
+                        ) : entity === "discipline" && f.name === "teacher_id" ? (
+                          <TableCell key={f.name}>
+                            <div className="grid gap-1.5">
+                              {disciplineAssignments(row).length
+                                ? disciplineAssignments(row).map((a) => (
+                                    <div key={a.teacher_id} className="flex flex-wrap items-center gap-2">
+                                      <span>{a.teacher.name}</span>
+                                      {a.teaches_lab && <Badge variant="secondary">Лаб</Badge>}
+                                    </div>
+                                  ))
+                                : cellValue(f, row)}
+                            </div>
+                          </TableCell>
                         ) : (
                           <TableCell key={f.name}>{cellValue(f, row)}</TableCell>
                         ),
@@ -626,12 +681,63 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
                 </>
               )}
               {cfg.fields.map((f) => (
-                <div key={f.name} className={`grid gap-1.5${f.name === cfg.labelField ? " sm:col-span-2 lg:col-span-3" : ""}`}>
+                <div key={f.name} className={`grid gap-1.5${f.name === cfg.labelField || (entity === "discipline" && f.name === "teacher_id") ? " sm:col-span-2 lg:col-span-3" : ""}`}>
                   <Label>
                     {f.label}
                     {f.required && <span className="text-destructive"> *</span>}
                   </Label>
-                  {f.type === "enum" ? (
+                  {entity === "discipline" && f.name === "teacher_id" ? (
+                    <div className="grid gap-2">
+                      {disciplineTeachers.map((assignment, index) => (
+                        <div key={index} className="flex flex-wrap items-center gap-2">
+                          <Select
+                            value={assignment.teacher_id || undefined}
+                            onValueChange={(v) => setDisciplineTeachers((prev) => prev.map((a, i) => i === index ? { ...a, teacher_id: v } : a))}
+                          >
+                            <SelectTrigger className="min-w-64 flex-1">
+                              <SelectValue placeholder="— выберите преподавателя —" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {optionsFor(f).map((o) => (
+                                <SelectItem key={o.id} value={String(o.id)}>
+                                  {o.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <label className="flex items-center gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              className="size-4 accent-neutral-900"
+                              checked={assignment.teaches_lab}
+                              onChange={(e) => setDisciplineTeachers((prev) => prev.map((a, i) => i === index ? { ...a, teaches_lab: e.target.checked } : a))}
+                            />
+                            Ведёт лабораторные
+                          </label>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="size-8 p-0 text-muted-foreground hover:text-destructive"
+                            aria-label="Убрать преподавателя"
+                            disabled={disciplineTeachers.length === 1}
+                            onClick={() => setDisciplineTeachers((prev) => prev.filter((_, i) => i !== index))}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </div>
+                      ))}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="w-fit"
+                        onClick={() => setDisciplineTeachers((prev) => [...prev, { teacher_id: "", teaches_lab: false }])}
+                      >
+                        <Plus data-icon="inline-start" /> Добавить преподавателя
+                      </Button>
+                    </div>
+                  ) : f.type === "enum" ? (
                     <Select
                       value={form[f.name] || f.options?.[0]?.value || ""}
                       onValueChange={(v) => setForm((p) => ({ ...p, [f.name]: v }))}

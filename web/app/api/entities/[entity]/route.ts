@@ -33,6 +33,73 @@ function badRequest(errors: string[]) {
   return NextResponse.json({ ok: false, errors: errors.map((message) => ({ message })) }, { status: 400 });
 }
 
+interface DisciplineTeacherInput {
+  teacher_id: number;
+  teaches_lab: boolean;
+}
+
+function parseDisciplineTeachers(raw: unknown, fallback: unknown): DisciplineTeacherInput[] {
+  const source = Array.isArray(raw) ? raw : [{ teacher_id: fallback, teaches_lab: false }];
+  const teachers = source.map((value) => {
+    const item = value && typeof value === "object" ? value as Record<string, unknown> : {};
+    const teacherId = Number(item.teacher_id);
+    if (!Number.isInteger(teacherId) || teacherId <= 0) throw new Error("Выберите хотя бы одного преподавателя");
+    return { teacher_id: teacherId, teaches_lab: Boolean(item.teaches_lab) };
+  });
+  if (teachers.length === 0) throw new Error("Выберите хотя бы одного преподавателя");
+  if (new Set(teachers.map((t) => t.teacher_id)).size !== teachers.length) {
+    throw new Error("Один преподаватель не может быть добавлен дважды");
+  }
+  return teachers;
+}
+
+async function syncDisciplineTeachers(disciplineId: number, teachers: DisciplineTeacherInput[]): Promise<void> {
+  const currentResult = await gql<{
+    items: { teacher_id: number; teaches_lab: boolean }[];
+  }>(
+    `query A($d: Int!) {
+  items: discipline_teacher(where: { discipline_id: { _eq: $d } }) { teacher_id teaches_lab }
+}`,
+    { d: disciplineId },
+  );
+  if (currentResult.errors || !currentResult.data) {
+    throw new Error(currentResult.errors?.[0].message ?? "Не удалось прочитать назначения преподавателей");
+  }
+  const current = new Map(currentResult.data.items.map((a) => [a.teacher_id, a.teaches_lab]));
+  const desired = new Set(teachers.map((t) => t.teacher_id));
+
+  for (const teacher of teachers) {
+    if (!current.has(teacher.teacher_id)) {
+      const res = await gql(
+        `mutation A($d: Int!, $t: Int!, $lab: Boolean!) {
+  insert_discipline_teacher_one(object: { discipline_id: $d, teacher_id: $t, teaches_lab: $lab }) { discipline_id }
+}`,
+        { d: disciplineId, t: teacher.teacher_id, lab: teacher.teaches_lab },
+      );
+      if (res.errors) throw new Error(res.errors[0].message);
+    } else if (current.get(teacher.teacher_id) !== teacher.teaches_lab) {
+      const res = await gql(
+        `mutation A($d: Int!, $t: Int!, $lab: Boolean!) {
+  update_discipline_teacher_by_pk(pk_columns: { discipline_id: $d, teacher_id: $t }, _set: { teaches_lab: $lab }) { discipline_id }
+}`,
+        { d: disciplineId, t: teacher.teacher_id, lab: teacher.teaches_lab },
+      );
+      if (res.errors) throw new Error(res.errors[0].message);
+    }
+  }
+
+  for (const teacherId of current.keys()) {
+    if (desired.has(teacherId)) continue;
+    const res = await gql(
+      `mutation A($d: Int!, $t: Int!) {
+  delete_discipline_teacher_by_pk(discipline_id: $d, teacher_id: $t) { discipline_id }
+}`,
+      { d: disciplineId, t: teacherId },
+    );
+    if (res.errors) throw new Error(res.errors[0].message);
+  }
+}
+
 export async function POST(req: NextRequest, { params }: RouteParams) {
   // Запросы идут от роли пользователя (JWT в cookie), а не от admin secret:
   // границы доступа задают permissions роли в Hasura metadata.
@@ -106,21 +173,25 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         // Проверки на сервере обязательны: клиентскую валидацию формы
         // можно обойти прямым POST-запросом в обход интерфейса.
         const data = formData(body.data);
+        let disciplineTeachers: DisciplineTeacherInput[] = [];
+        if (entity === "discipline") {
+          try {
+            disciplineTeachers = parseDisciplineTeachers(body.teachers, data.teacher_id);
+            data.teacher_id = String(disciplineTeachers[0].teacher_id);
+          } catch (e) {
+            return badRequest([e instanceof Error ? e.message : String(e)]);
+          }
+        }
         const problems = validateEntityData(cfg, data);
-        // Дисциплина уникальна тройкой (преподаватель, название, группа):
-        // constraint discipline_teacher_name_group_uq замаскировал бы отказ
-        // под «internal server error» — проверяем заранее и объясняем.
         if (entity === "discipline" && problems.length === 0) {
           const dup = await gql<{ items: { id: number }[] }>(
-            `query Dup($t: Int!, $n: String!, $g: Int!) {
-  items: discipline(where: { teacher_id: { _eq: $t }, name: { _eq: $n }, group_id: { _eq: $g } }, limit: 1) { id }
+            `query Dup($n: String!, $g: Int!) {
+  items: discipline(where: { name: { _eq: $n }, group_id: { _eq: $g } }, limit: 1) { id }
 }`,
-            { t: Number(data.teacher_id), n: String(data.name ?? "").trim(), g: Number(data.group_id) },
+            { n: String(data.name ?? "").trim(), g: Number(data.group_id) },
           );
           if (dup.data?.items.length) {
-            return badRequest([
-              "Такой предмет у этой группы этого преподавателя уже есть",
-            ]);
+            return badRequest(["Такой предмет у этой группы уже есть"]);
           }
         }
         let email = "";
@@ -142,15 +213,22 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         const variables = cfg.userLinked
           ? buildVariables(normalized, hashPassword(temporaryPassword), true)
           : buildVariables(normalized);
-        const res = await gql<{ insert_teacher?: { returning: { id: number }[] }; insert_student?: { returning: { id: number }[] } }>(
-          query,
-          variables,
-        );
+        const res = await gql<{
+          insert_teacher?: { returning: { id: number }[] };
+          insert_student?: { returning: { id: number }[] };
+          insert_discipline?: { returning: { id: number }[] };
+        }>(query, variables);
         if (res.errors) {
           return NextResponse.json({ ok: false, errors: res.errors });
         }
         const createdId =
-          res.data?.insert_teacher?.returning[0]?.id ?? res.data?.insert_student?.returning[0]?.id ?? null;
+          res.data?.insert_teacher?.returning[0]?.id ??
+          res.data?.insert_student?.returning[0]?.id ??
+          res.data?.insert_discipline?.returning[0]?.id ??
+          null;
+        if (entity === "discipline" && createdId !== null) {
+          await syncDisciplineTeachers(createdId, disciplineTeachers);
+        }
         await writeAudit(sessionActor(session), {
           action: "create",
           entity,
@@ -173,8 +251,26 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
 
       case "update": {
         const data = formData(body.data);
+        let disciplineTeachers: DisciplineTeacherInput[] = [];
+        if (entity === "discipline") {
+          try {
+            disciplineTeachers = parseDisciplineTeachers(body.teachers, data.teacher_id);
+            data.teacher_id = String(disciplineTeachers[0].teacher_id);
+          } catch (e) {
+            return badRequest([e instanceof Error ? e.message : String(e)]);
+          }
+        }
         const problems = validateEntityData(cfg, data);
         if (problems.length > 0) return badRequest(problems);
+        if (entity === "discipline") {
+          const dup = await gql<{ items: { id: number }[] }>(
+            `query Dup($id: Int!, $n: String!, $g: Int!) {
+  items: discipline(where: { id: { _neq: $id }, name: { _eq: $n }, group_id: { _eq: $g } }, limit: 1) { id }
+}`,
+            { id: Number(body.id), n: String(data.name ?? "").trim(), g: Number(data.group_id) },
+          );
+          if (dup.data?.items.length) return badRequest(["Такой предмет у этой группы уже есть"]);
+        }
 
         const variables = {
           id: Number(body.id),
@@ -193,6 +289,10 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
           ),
         };
         const res = await gql(buildUpdateMutation(cfg), variables);
+        if (res.errors) return NextResponse.json(res);
+        if (entity === "discipline") {
+          await syncDisciplineTeachers(Number(body.id), disciplineTeachers);
+        }
         await writeAudit(sessionActor(session), {
           action: "update",
           entity,
@@ -287,13 +387,19 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
 /** Счётчик зависимостей, мешающих удалению профиля; null — удалять можно. */
 async function dependentsCount(cfg: { key: EntityKey; table: string }, id: number): Promise<string | null> {
   if (cfg.key === "teacher") {
-    const r = await gqlAdmin<{ discipline_aggregate: { aggregate: { count: number } } }>(
-      `query N($t: Int!) { discipline_aggregate(where: { teacher_id: { _eq: $t } }) { aggregate { count } } }`,
+    const r = await gqlAdmin<{
+      owned: { aggregate: { count: number } };
+      assigned: { aggregate: { count: number } };
+    }>(
+      `query N($t: Int!) {
+  owned: discipline_aggregate(where: { teacher_id: { _eq: $t } }) { aggregate { count } }
+  assigned: discipline_teacher_aggregate(where: { teacher_id: { _eq: $t } }) { aggregate { count } }
+}`,
       { t: id },
     );
-    const n = r.data?.discipline_aggregate.aggregate.count ?? 0;
+    const n = r.data?.assigned.aggregate.count || r.data?.owned.aggregate.count || 0;
     return n > 0
-      ? `У преподавателя ${n} дисциплин — переназначьте или удалите их, затем повторите удаление`
+      ? `У преподавателя ${n} назначений на дисциплины — снимите их, затем повторите удаление`
       : null;
   }
   if (cfg.key === "student") {

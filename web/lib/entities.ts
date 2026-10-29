@@ -163,7 +163,7 @@ export const ENTITIES: Record<EntityKey, EntityConfig> = {
     searchFields: ["name"],
     fields: [
       { name: "name", label: "Название", type: "text", required: true },
-      { name: "teacher_id", label: "Преподаватель", type: "select", required: true, refEntity: "teacher" },
+      { name: "teacher_id", label: "Преподаватели", type: "select", required: true, refEntity: "teacher" },
       { name: "group_id", label: "Группа", type: "select", required: true, refEntity: "group" },
     ],
     filters: [
@@ -181,6 +181,7 @@ export const ENTITIES: Record<EntityKey, EntityConfig> = {
     orderBy: { date: "desc", id: "desc" },
     fields: [
       { name: "discipline_id", label: "Дисциплина", type: "select", required: true, refEntity: "discipline" },
+      { name: "kind", label: "Тип занятия", type: "text" },
       { name: "date", label: "Дата", type: "date", required: true },
       { name: "time_start", label: "Начало", type: "time", required: true },
       { name: "time_end", label: "Конец", type: "time", required: true },
@@ -247,7 +248,11 @@ export function buildWhere(cfg: EntityConfig, params: ListParams): BoolExp {
     // enum-фильтры сравниваются строкой (значения с CHECK в БД),
     // остальные — числовыми ключами связей
     const isEnum = cfg.filters?.some((f) => f.name === name && f.options);
-    clauses.push({ [name]: { _eq: isEnum ? value : Number(value) } });
+    if (cfg.key === "discipline" && name === "teacher_id") {
+      clauses.push({ teacher_assignments: { teacher_id: { _eq: Number(value) } } });
+    } else {
+      clauses.push({ [name]: { _eq: isEnum ? value : Number(value) } });
+    }
   }
 
   if (clauses.length === 0) return {};
@@ -280,6 +285,9 @@ function nestedFields(cfg: EntityConfig): string {
   const parts = cfg.fields
     .filter((f) => f.type === "select" && f.refEntity)
     .map((f) => `${relName(f)} { id ${ENTITIES[f.refEntity!].labelField} }`);
+  if (cfg.key === "discipline") {
+    parts.push("teacher_assignments { teacher_id teaches_lab teacher { id name } }");
+  }
   if (cfg.userLinked) parts.push("user { id email }");
   return parts.join(" ");
 }

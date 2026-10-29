@@ -285,7 +285,14 @@ def insert_discipline(api: Api, name: str, teacher_id: int, group_id: int) -> in
            }""",
         {"name": name, "t": teacher_id, "g": group_id},
     )
-    return data["insert_discipline"]["returning"][0]["id"]
+    discipline_id = data["insert_discipline"]["returning"][0]["id"]
+    api.call(
+        """mutation ($d: Int!, $t: Int!) {
+             insert_discipline_teacher_one(object: { discipline_id: $d, teacher_id: $t }) { discipline_id }
+           }""",
+        {"d": discipline_id, "t": teacher_id},
+    )
+    return discipline_id
 
 
 # ---------- проверка и очистка ----------

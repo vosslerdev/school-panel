@@ -16,6 +16,13 @@ array_relationships:
         table:
           name: class
           schema: public
+  - name: teacher_assignments
+    using:
+      foreign_key_constraint_on:
+        column: discipline_id
+        table:
+          name: discipline_teacher
+          schema: public
 insert_permissions:
   - role: ADMIN
     permission:
@@ -32,6 +39,11 @@ insert_permissions:
               department:
                 deanery_id:
                   _eq: X-Hasura-Deanery-Id
+          - teacher_assignments:
+              teacher:
+                department:
+                  deanery_id:
+                    _eq: X-Hasura-Deanery-Id
       columns: "*"
   - role: TEACHER
     permission:
@@ -57,6 +69,11 @@ select_permissions:
               department:
                 deanery_id:
                   _eq: X-Hasura-Deanery-Id
+          - teacher_assignments:
+              teacher:
+                department:
+                  deanery_id:
+                    _eq: X-Hasura-Deanery-Id
       allow_aggregations: true
   - role: TEACHER
     permission:
@@ -81,6 +98,11 @@ update_permissions:
               department:
                 deanery_id:
                   _eq: X-Hasura-Deanery-Id
+          - teacher_assignments:
+              teacher:
+                department:
+                  deanery_id:
+                    _eq: X-Hasura-Deanery-Id
       check:
         _or:
           - group:
@@ -90,15 +112,28 @@ update_permissions:
               department:
                 deanery_id:
                   _eq: X-Hasura-Deanery-Id
+          - teacher_assignments:
+              teacher:
+                department:
+                  deanery_id:
+                    _eq: X-Hasura-Deanery-Id
   - role: TEACHER
     permission:
       columns: "*"
       filter:
-        teacher_id:
-          _eq: X-Hasura-User-Id
+        _or:
+          - teacher_id:
+              _eq: X-Hasura-User-Id
+          - teacher_assignments:
+              teacher_id:
+                _eq: X-Hasura-User-Id
       check:
-        teacher_id:
-          _eq: X-Hasura-User-Id
+        _or:
+          - teacher_id:
+              _eq: X-Hasura-User-Id
+          - teacher_assignments:
+              teacher_id:
+                _eq: X-Hasura-User-Id
 delete_permissions:
   - role: ADMIN
     permission:
@@ -114,6 +149,11 @@ delete_permissions:
               department:
                 deanery_id:
                   _eq: X-Hasura-Deanery-Id
+          - teacher_assignments:
+              teacher:
+                department:
+                  deanery_id:
+                    _eq: X-Hasura-Deanery-Id
   - role: TEACHER
     permission:
       filter:
