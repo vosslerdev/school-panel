@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { DatePicker } from "@/components/DatePicker";
+import { TimePicker } from "@/components/TimePicker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -315,23 +316,19 @@ export function PlanningPanel({
             </div>
             <div className="grid w-full gap-1.5 min-[420px]:w-28">
               <Label htmlFor="plan-start">Начало</Label>
-              <Input
+              <TimePicker
                 id="plan-start"
-                type="time"
-                step={300}
                 value={form.time_start}
-                onChange={(e) => setForm((f) => ({ ...f, time_start: e.target.value }))}
+                onChange={(time) => setForm((f) => ({ ...f, time_start: time }))}
                 className="rounded-full"
               />
             </div>
             <div className="grid w-full gap-1.5 min-[420px]:w-28">
               <Label htmlFor="plan-end">Конец</Label>
-              <Input
+              <TimePicker
                 id="plan-end"
-                type="time"
-                step={300}
                 value={form.time_end}
-                onChange={(e) => setForm((f) => ({ ...f, time_end: e.target.value }))}
+                onChange={(time) => setForm((f) => ({ ...f, time_end: time }))}
                 className="rounded-full"
               />
             </div>

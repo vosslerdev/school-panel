@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 
 import { AttendanceOvioDashboard } from "@/components/AttendanceOvioDashboard";
+import { CurrentDateTime } from "@/components/CurrentDateTime";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -84,9 +85,12 @@ export function WorkspaceDashboard({
             Посещаемость по вашим предметам за последний год.
           </p>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={load}>
-          <RefreshCw /> Обновить
-        </Button>
+        <div className="flex items-center gap-3">
+          <CurrentDateTime />
+          <Button type="button" variant="outline" size="sm" onClick={load}>
+            <RefreshCw /> Обновить
+          </Button>
+        </div>
       </div>
 
       {canPick && (

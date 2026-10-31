@@ -1,4 +1,5 @@
 import { AttendanceOvioDashboard } from "@/components/AttendanceOvioDashboard";
+import { CurrentDateTime } from "@/components/CurrentDateTime";
 import {
   buildAttendanceDashboard,
   type AttendanceClassRow,
@@ -58,11 +59,14 @@ export default async function Dashboard() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-xl font-semibold">Обзор</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Занятия и посещаемость по всем преподавателям и группам за последний год.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold">Обзор</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Занятия и посещаемость по всем преподавателям и группам за последний год.
+          </p>
+        </div>
+        <CurrentDateTime />
       </div>
 
       {res.errors && (
