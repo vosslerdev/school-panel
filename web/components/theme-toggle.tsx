@@ -1,41 +1,24 @@
 "use client"
 
-import * as React from "react"
+import { Moon, Sun } from "lucide-react"
 import { useTheme } from "next-themes"
-import { Laptop, Moon, Sun } from "lucide-react"
 
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Button } from "@/components/ui/button"
 
-/** Переключатель темы: светлая / тёмная / системная. */
 export function ThemeToggle() {
-  const { theme, setTheme } = useTheme()
+  const { resolvedTheme, setTheme } = useTheme()
 
   return (
-    <Select value={theme ?? "system"} onValueChange={setTheme}>
-      <SelectTrigger
-        aria-label="Тема оформления"
-        className="w-[8.5rem]"
-        size="sm"
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="light">
-          <span className="flex items-center gap-2"><Sun className="size-4" /> Светлая</span>
-        </SelectItem>
-        <SelectItem value="dark">
-          <span className="flex items-center gap-2"><Moon className="size-4" /> Тёмная</span>
-        </SelectItem>
-        <SelectItem value="system">
-          <span className="flex items-center gap-2"><Laptop className="size-4" /> Системная</span>
-        </SelectItem>
-      </SelectContent>
-    </Select>
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      aria-label="Переключить тему"
+      title="Переключить тему"
+      onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+    >
+      <Sun className="size-4 dark:hidden" />
+      <Moon className="hidden size-4 dark:block" />
+    </Button>
   )
 }

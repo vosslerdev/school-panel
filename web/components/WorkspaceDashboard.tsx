@@ -5,6 +5,7 @@ import { RefreshCw } from "lucide-react";
 
 import { AttendanceOvioDashboard } from "@/components/AttendanceOvioDashboard";
 import { CurrentDateTime } from "@/components/CurrentDateTime";
+import type { Release } from "@/components/ovio/changelog/changelog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -42,9 +43,11 @@ async function tapi<T>(payload: Record<string, unknown>): Promise<ApiResponse<T>
 export function WorkspaceDashboard({
   teacherId: ownId,
   canPick = false,
+  releases,
 }: {
   teacherId: number;
   canPick?: boolean;
+  releases: Release[];
 }) {
   const [teacherId, setTeacherId] = useState(ownId ? String(ownId) : "");
   const [teachers, setTeachers] = useState<Option[]>([]);
@@ -125,7 +128,7 @@ export function WorkspaceDashboard({
       )}
 
       {teacherId && data !== null && (
-        <AttendanceOvioDashboard data={data} rankingLabel="Предметы" />
+        <AttendanceOvioDashboard data={data} rankingLabel="Предметы" releases={releases} />
       )}
     </div>
   );

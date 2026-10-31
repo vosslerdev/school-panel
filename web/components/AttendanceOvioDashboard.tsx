@@ -1,18 +1,19 @@
 import { BundleSize } from "@/components/ovio/bundle-size/bundle-size";
-import { Changelog } from "@/components/ovio/changelog/changelog";
+import { Changelog, type Release } from "@/components/ovio/changelog/changelog";
 import { ContributionGraph } from "@/components/ovio/contribution-graph/contribution-graph";
 import { NpmDownloads } from "@/components/ovio/npm-downloads/npm-downloads";
 import { StarHistory } from "@/components/ovio/star-history/star-history";
 import { TopContributors } from "@/components/ovio/top-contributors/top-contributors";
 import type { AttendanceDashboardData } from "@/lib/attendance-dashboard";
-import { RELEASES } from "@/lib/releases";
 
 export function AttendanceOvioDashboard({
   data,
   rankingLabel,
+  releases,
 }: {
   data: AttendanceDashboardData;
   rankingLabel: string;
+  releases: Release[];
 }) {
   return (
     <div className="dashboard-with-activity">
@@ -37,7 +38,7 @@ export function AttendanceOvioDashboard({
       </div>
 
       <aside className="dashboard-activity no-print" aria-label="Активность версий">
-        <Changelog releases={RELEASES} limit={6} />
+        <Changelog releases={releases} limit={6} />
       </aside>
     </div>
   );

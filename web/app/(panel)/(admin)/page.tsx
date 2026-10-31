@@ -6,6 +6,7 @@ import {
   type AttendanceDashboardRow,
 } from "@/lib/attendance-dashboard";
 import { gql } from "@/lib/graphql";
+import { getReleases } from "@/lib/releases";
 
 export const dynamic = "force-dynamic";
 
@@ -75,7 +76,7 @@ export default async function Dashboard() {
         </div>
       )}
 
-      <AttendanceOvioDashboard data={data} rankingLabel="Преподаватели" />
+      <AttendanceOvioDashboard data={data} rankingLabel="Преподаватели" releases={getReleases()} />
     </div>
   );
 }

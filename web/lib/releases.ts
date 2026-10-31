@@ -1,91 +1,52 @@
-import type { Release } from "@/components/ovio/changelog/changelog";
+import "server-only";
 
-export const RELEASES: Release[] = [
-  {
-    version: "1.78.0",
-    date: "2026-10-30",
-    title: "GitHub-heatmap занятий",
-    items: [{ type: "changed", text: "Зелёная интенсивность по числу пар и заголовки без повторов." }],
-  },
-  {
-    version: "1.77.0",
-    date: "2026-10-30",
-    title: "Статичный график и стабильное меню",
-    items: [{ type: "fixed", text: "Убраны все hover-реакции графика и нестабильный индикатор меню." }],
-  },
-  {
-    version: "1.76.0",
-    date: "2026-10-30",
-    title: "Плавные и читаемые переключатели",
-    items: [{ type: "fixed", text: "Убраны деформация графика и чёрный текст на чёрном pill." }],
-  },
-  {
-    version: "1.75.0",
-    date: "2026-10-30",
-    title: "Liquid-навигация слева",
-    items: [{ type: "added", text: "Активный пункт меню перетекает между разделами." }],
-  },
-  {
-    version: "1.74.0",
-    date: "2026-10-30",
-    title: "Liquid Tabs и быстрый hover",
-    items: [{ type: "changed", text: "Плавные переключатели, широкий Changelog и оптимизация графика." }],
-  },
-  {
-    version: "1.73.0",
-    date: "2026-10-30",
-    title: "Ровная сетка дашборда",
-    items: [{ type: "changed", text: "Модули заполняют колонки без пустых промежутков." }],
-  },
-  {
-    version: "1.72.0",
-    date: "2026-10-30",
-    title: "Лента версий в дашборде",
-    items: [{ type: "changed", text: "Changelog вынесен в отдельную правую колонку на всю высоту." }],
-  },
-  {
-    version: "1.71.0",
-    date: "2026-10-30",
-    title: "Компактный дашборд",
-    items: [{ type: "changed", text: "Фиксированные маленькие виджеты и Changelog без наложений." }],
-  },
-  {
-    version: "1.70.0",
-    date: "2026-10-30",
-    title: "Журнал версий",
-    items: [{ type: "added", text: "Фиксированная панель активности версий справа." }],
-  },
-  {
-    version: "1.69.0",
-    date: "2026-10-30",
-    title: "Дашборды Ovio",
-    items: [
-      { type: "changed", text: "Компактные графики занятий и календарь пропусков." },
-      { type: "changed", text: "Сводка преподавателей, занятий и пропусков за год." },
-    ],
-  },
-  {
-    version: "1.68.0",
-    date: "2026-10-30",
-    title: "Выразительный робот",
-    items: [{ type: "changed", text: "Новые SVG-глаза и более быстрый отклик на курсор." }],
-  },
-  {
-    version: "1.67.0",
-    date: "2026-10-30",
-    title: "Минималистичный робот",
-    items: [{ type: "changed", text: "Плоский корпус без постоянного свечения и лишних теней." }],
-  },
-  {
-    version: "1.66.0",
-    date: "2026-10-30",
-    title: "Перетаскивание и реакции",
-    items: [{ type: "added", text: "Десять уровней злости, взрыв и восстановление робота." }],
-  },
-  {
-    version: "1.65.0",
-    date: "2026-10-30",
-    title: "Робот на всех страницах",
-    items: [{ type: "added", text: "Слежение за курсором и цветные реакции на нажатие." }],
-  },
-];
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { ChangeType, Release } from "@/components/ovio/changelog/changelog";
+
+const CHANGE_TYPES: Record<string, ChangeType> = {
+  Добавлено: "added",
+  Исправлено: "fixed",
+  Изменено: "changed",
+};
+
+function plainText(markdown: string): string {
+  return markdown
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .trim();
+}
+
+export function parseReleases(markdown: string): Release[] {
+  const releases: Release[] = [];
+  let changeType: ChangeType | undefined;
+
+  for (const line of markdown.split("\n")) {
+    const heading = /^##\s+(.+?)\s*$/.exec(line);
+    if (heading) {
+      const version = heading[1];
+      releases.push({ version, date: "", title: version, items: [] });
+      changeType = undefined;
+      continue;
+    }
+
+    const section = /^###\s+(.+?)\s*$/.exec(line);
+    if (section) {
+      changeType = CHANGE_TYPES[section[1]];
+      continue;
+    }
+
+    const item = /^\s*-\s+(.+?)\s*$/.exec(line);
+    const release = releases.at(-1);
+    if (item && release) {
+      release.items.push({ type: changeType, text: plainText(item[1]) });
+    }
+  }
+
+  return releases;
+}
+
+export function getReleases(): Release[] {
+  return parseReleases(readFileSync(join(process.cwd(), "..", "CHANGELOG.md"), "utf8"));
+}

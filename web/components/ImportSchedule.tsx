@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { CheckCircle2, FileSpreadsheet, Loader2, Sparkles, TriangleAlert, Upload } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 
@@ -16,6 +17,7 @@ import type { Option } from "@/lib/entities";
 
 /** Импорт расписания деканата: загрузка файла → предпросмотр → импорт. */
 export function ImportSchedule() {
+  const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<PreviewData | null>(null);
   const [decisions, setDecisions] = useState<Record<string, { checked: boolean; email: string }>>({});
@@ -112,6 +114,7 @@ export function ImportSchedule() {
     setPreview(null);
     setDecisions({});
     if (fileRef.current) fileRef.current.value = "";
+    router.refresh();
   };
 
   const pickFile = (file: File | undefined) => {

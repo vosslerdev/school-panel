@@ -31,9 +31,11 @@ export default function MinimalChangelog({ releases, className }: ChangelogWorld
           >
             <div>
               <div className="font-(family-name:--ovio-mono) text-[13px]">{r.version}</div>
-              <time dateTime={r.dateTime} className="mt-0.5 block text-xs text-(--ovio-muted)">
-                {r.date}
-              </time>
+              {r.date && (
+                <time dateTime={r.dateTime} className="mt-0.5 block text-xs text-(--ovio-muted)">
+                  {r.date}
+                </time>
+              )}
             </div>
             <div>
               {r.title && <h3 className="m-0 mb-1.5 text-[15px] font-medium">{r.title}</h3>}

@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 
 import { sessionActor, writeAudit } from "@/lib/audit";
@@ -79,6 +80,8 @@ export async function POST(req: NextRequest) {
         `преподавателей ${result.created_teachers}, групп ${result.created_groups}, ` +
         `дубликатов пропущено ${result.duplicates}`,
     });
+    revalidatePath("/", "page");
+    revalidatePath("/workspace", "page");
     return NextResponse.json({ data: result });
   } catch (e) {
     return NextResponse.json({

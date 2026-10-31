@@ -154,7 +154,7 @@ export function ReminderBell() {
           type="button"
           variant="ghost"
           size="icon"
-          className="relative ml-auto"
+          className="relative"
           aria-label={
             startingSoon > 0
               ? `Напоминания: скоро ${startingSoon} ${plural(startingSoon, "пара", "пары", "пар")}`

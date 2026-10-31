@@ -28,8 +28,8 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />
           <PanelBreadcrumb />
-          <ReminderBell />
           <div className="ml-auto flex items-center gap-2">
+            <ReminderBell />
             <ThemeToggle />
           </div>
         </header>
