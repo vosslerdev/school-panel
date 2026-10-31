@@ -1,6 +1,7 @@
 import "./globals.css";
 import { Manrope } from "next/font/google";
 
+import { CursorRobot } from "@/components/CursorRobot";
 import { SoundEffects } from "@/components/ui/sound";
 import { SoundToasts } from "@/components/SoundToasts";
 import { Toasts } from "@/components/ui/toast";
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 пароля; звук к ним добавляет SoundToasts. */}
             <Toasts position="top-center" />
             <SoundToasts />
+            <CursorRobot />
           </SoundEffects>
         </ThemeProvider>
         </body>

@@ -1,84 +1,57 @@
-export type NumberFormat = "number" | "compact" | "currency" | "percent"
+const NUMBER = new Intl.NumberFormat("en-US");
+const DATE = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const SHORT_DATE = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+const MONTH = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
 
-export interface FormatNumberOptions {
-  format?: NumberFormat
-  /** ISO 4217, используется при format: "currency". По умолчанию RUB. */
-  currency?: string
-  locale?: string
-  maximumFractionDigits?: number
-  /** Сокращать большие значения: "158 тыс." вместо "158 143". */
-  compact?: boolean
+const toTime = (date: string | number) => (typeof date === "string" ? Date.parse(date) : date);
+
+/** "12,450", or shaped by Intl options: { style: "percent" } gives "86%". */
+export const formatNumber = (n: number, options?: Intl.NumberFormatOptions) =>
+  options ? new Intl.NumberFormat("en-US", options).format(n) : NUMBER.format(n);
+
+/** "2026-09-30", the UTC day of an ISO date or a timestamp. */
+export const isoDate = (date: string | number) => new Date(toTime(date)).toISOString().slice(0, 10);
+
+/** "Sep 30, 2026" from an ISO date or a timestamp; a string that is not a date is returned as is. */
+export function formatDate(date: string | number): string {
+  const time = toTime(date);
+  return Number.isNaN(time) ? String(date) : DATE.format(time);
 }
 
-const formatterCache = new Map<string, Intl.NumberFormat>()
-
-function getFormatter(locale: string, options: Intl.NumberFormatOptions) {
-  const key = locale + JSON.stringify(options)
-  let formatter = formatterCache.get(key)
-  if (!formatter) {
-    formatter = new Intl.NumberFormat(locale, options)
-    formatterCache.set(key, formatter)
-  }
-  return formatter
+/** "Sep 30", as formatDate. */
+export function formatShortDate(date: string | number): string {
+  const time = toTime(date);
+  return Number.isNaN(time) ? String(date) : SHORT_DATE.format(time);
 }
 
-/** Форматирование метрик; локаль по умолчанию — русская. */
-export function formatNumber(
-  value: number,
-  {
-    format = "number",
-    currency = "RUB",
-    locale = "ru-RU",
-    maximumFractionDigits,
-    compact = false,
-  }: FormatNumberOptions = {}
-): string {
-  if (!Number.isFinite(value)) return "—"
+/** "Jul 2025", from a year and a 1-based month. */
+export const formatMonth = (year: number, month: number) =>
+  MONTH.format(Date.UTC(year, month - 1, 1));
 
-  const compactOptions: Intl.NumberFormatOptions = compact
-    ? maximumFractionDigits === undefined
-      ? { notation: "compact", maximumSignificantDigits: 3 }
-      : { notation: "compact", maximumFractionDigits }
-    : {}
-  switch (format) {
-    case "compact":
-      return getFormatter(locale, {
-        notation: "compact",
-        maximumFractionDigits: maximumFractionDigits ?? 1,
-      }).format(value)
-    case "currency":
-      return getFormatter(locale, {
-        style: "currency",
-        currency,
-        maximumFractionDigits: maximumFractionDigits ?? 2,
-        ...compactOptions,
-      }).format(value)
-    case "percent":
-      return getFormatter(locale, {
-        style: "percent",
-        maximumFractionDigits: maximumFractionDigits ?? 1,
-      }).format(value)
-    default:
-      return getFormatter(locale, {
-        maximumFractionDigits: maximumFractionDigits ?? 0,
-        ...compactOptions,
-      }).format(value)
-  }
-}
+/** "star" or "stars" after a count. */
+export const plural = (n: number, noun: string, many = `${noun}s`) => (n === 1 ? noun : many);
 
-/** Доля изменения как процент со знаком: 0.124 -> "+12,4%". */
-export function formatDelta(delta: number, locale = "ru-RU"): string {
-  if (!Number.isFinite(delta)) return "—"
-  return getFormatter(locale, {
-    style: "percent",
-    signDisplay: "exceptZero",
-    maximumFractionDigits: 1,
-    minimumFractionDigits: 1,
-  }).format(delta)
-}
+/** "1 star", "2,400 stars". */
+export const formatCount = (n: number, noun: string, many?: string) =>
+  `${formatNumber(n)} ${plural(n, noun, many)}`;
 
-/** Доля изменения двух значений; 0 при нулевой базе. */
-export function computeDelta(current: number, previous: number): number {
-  if (!previous) return 0
-  return (current - previous) / Math.abs(previous)
-}
+/** Number options shared by the worlds: "12.7K" (lowercase it to taste) and "054". */
+export const COMPACT = { notation: "compact", maximumFractionDigits: 1 } as const;
+export const PAD3 = { minimumIntegerDigits: 3, useGrouping: false } as const;
+
+/** "STARS....." : a label padded with dots to a fixed column, like a terminal listing. */
+export const dots = (label: string, width = 10) =>
+  label + ".".repeat(Math.max(1, width - label.length));

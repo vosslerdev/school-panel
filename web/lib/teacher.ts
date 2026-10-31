@@ -868,6 +868,8 @@ export interface TeacherDashboard {
     group: string;
   };
   perGroup: { group: string; students: number; subjects: number }[];
+  attendance: { classId: number; studentId: number; date: string; present: boolean }[];
+  classesYear: { id: number; date: string; teacherId: number; subjectName: string }[];
 }
 
 export async function getTeacherDashboard(teacherId: number, run: Runner = gql): Promise<TeacherDashboard> {
@@ -934,6 +936,35 @@ export async function getTeacherDashboard(teacherId: number, run: Runner = gql):
     ),
   );
 
+  const from = new Date(Date.now() - 364 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const attendance = await must<{
+    items: { present: boolean; student_id: number; class_id: number; class: { date: string } }[];
+  }>(
+    await run(
+      `query AttendanceDashboard($t: Int!, $from: date!) {
+  items: status(where: { class: { _and: [
+    { date: { _gte: $from } },
+    { _or: [
+      { teacher_id: { _eq: $t } },
+      { _and: [
+        { teacher_id: { _is_null: true } },
+        { discipline: { _or: [
+          { teacher_id: { _eq: $t } },
+          { teacher_assignments: { teacher_id: { _eq: $t } } }
+        ] } }
+      ] }
+    ] }
+  ] } }) {
+    present
+    student_id
+    class_id
+    class { date }
+  }
+}`,
+      { t: teacherId, from },
+    ),
+  );
+
   const today = new Date().toISOString().slice(0, 10);
   const upcoming = classes.items
     .filter((c) => c.date >= today)
@@ -987,6 +1018,15 @@ export async function getTeacherDashboard(teacherId: number, run: Runner = gql):
     perGroup: [...groupInfo.entries()]
       .map(([id, info]) => ({ group: info.name, students: studentsByGroup.get(id) ?? 0, subjects: info.subjects.size }))
       .sort((a, b) => b.students - a.students || a.group.localeCompare(b.group)),
+    attendance: attendance.items.map((item) => ({
+      classId: item.class_id,
+      studentId: item.student_id,
+      date: item.class.date,
+      present: item.present,
+    })),
+    classesYear: classes.items
+      .filter((item) => item.date >= from)
+      .map((item) => ({ id: item.id, date: item.date, teacherId, subjectName: item.discipline.name })),
   };
 }
 
