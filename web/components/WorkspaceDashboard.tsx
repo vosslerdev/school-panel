@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 
 import { AttendanceOvioDashboard } from "@/components/AttendanceOvioDashboard";
-import { CurrentDateTime } from "@/components/CurrentDateTime";
 import type { Release } from "@/components/ovio/changelog/changelog";
+import { SwissDashboardHeader } from "@/components/SwissDashboardHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -80,21 +80,17 @@ export function WorkspaceDashboard({
   }, [load]);
 
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold">Дашборд</h2>
-          <p className="text-sm text-muted-foreground">
-            Посещаемость по вашим предметам за последний год.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <CurrentDateTime />
-          <Button type="button" variant="outline" size="sm" onClick={load}>
-            <RefreshCw /> Обновить
-          </Button>
-        </div>
-      </div>
+    <div className="swiss">
+      <SwissDashboardHeader
+        title="Дашборд"
+        subtitle="Посещаемость по вашим предметам за последний год"
+        unit="Форма 02 · VSU.BY"
+        rev={releases[0]?.version}
+      >
+        <Button type="button" variant="outline" size="sm" onClick={load}>
+          <RefreshCw /> Обновить
+        </Button>
+      </SwissDashboardHeader>
 
       {canPick && (
         <Card>

@@ -3,9 +3,9 @@ import type { LiquidTabsWorldProps } from "../liquid-tabs";
 
 const look: LiquidLook = {
   world: "minimal",
-  track: { background: "var(--ovio-track)", borderRadius: 8 },
+  track: { background: "var(--ovio-track)", borderRadius: 0 },
   blob: "var(--ovio-accent)",
-  blobRadius: "6px",
+  blobRadius: "0px",
   on: "var(--ovio-on-accent)",
   off: "var(--ovio-muted)",
   tab: "py-1.5 text-[10px] font-medium sm:text-xs tracking-[-0.01em]",

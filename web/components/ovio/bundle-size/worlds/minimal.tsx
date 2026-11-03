@@ -60,13 +60,13 @@ export default function MinimalBundleSize({
           <div
             role="img"
             aria-label={barLabel(r)}
-            className="relative h-1.5 rounded-[3px] bg-(--ovio-line-2) @container"
+            className="relative h-1.5 bg-(--ovio-line-2) @container"
           >
             <motion.div
-              className="absolute inset-0 rounded-[3px]"
+              className="absolute inset-0"
               initial={false}
               animate={{
-                clipPath: `inset(0 ${(1 - r.fill) * 100}% 0 0 round 3px)`,
+                clipPath: `inset(0 ${(1 - r.fill) * 100}% 0 0)`,
                 backgroundColor: r.over ? "var(--destructive)" : "var(--ovio-ink)",
               }}
               transition={slide}

@@ -48,7 +48,7 @@ export default function MinimalNpmDownloads({
               className="w-full"
               style={{
                 height: `${(point.height * 100).toFixed(1)}%`,
-                backgroundColor: index === points.length - 1 ? "var(--ovio-ink)" : "var(--ovio-faint)",
+                backgroundColor: index === points.length - 1 ? "var(--ovio-accent)" : "var(--ovio-faint)",
               }}
             />
           </div>

@@ -1,5 +1,5 @@
 import { AttendanceOvioDashboard } from "@/components/AttendanceOvioDashboard";
-import { CurrentDateTime } from "@/components/CurrentDateTime";
+import { SwissDashboardHeader } from "@/components/SwissDashboardHeader";
 import {
   buildAttendanceDashboard,
   type AttendanceClassRow,
@@ -58,25 +58,24 @@ export default async function Dashboard() {
   });
   const data = buildAttendanceDashboard(attendance, classes, "teacher");
 
+  const releases = getReleases();
+
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">Обзор</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Занятия и посещаемость по всем преподавателям и группам за последний год.
-          </p>
-        </div>
-        <CurrentDateTime />
-      </div>
+    <div className="swiss">
+      <SwissDashboardHeader
+        title="Обзор"
+        subtitle="Занятия и посещаемость по всем преподавателям и группам за последний год"
+        unit="Форма 01 · VSU.BY"
+        rev={releases[0]?.version}
+      />
 
       {res.errors && (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+        <div className="border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
           {res.errors.map((e) => e.message).join("; ")}
         </div>
       )}
 
-      <AttendanceOvioDashboard data={data} rankingLabel="Преподаватели" releases={getReleases()} />
+      <AttendanceOvioDashboard data={data} rankingLabel="Преподаватели" releases={releases} />
     </div>
   );
 }
