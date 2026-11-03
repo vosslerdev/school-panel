@@ -641,8 +641,9 @@ input[data-typing-input]:autofill {
     color: var(--dash-muted);
 }
 
-/* ---- Канва: один горизонтальный ряд из пяти равных виджетов, под ним
-   полоса отчётов. Ряды равной высоты, виджеты заполняют ячейку целиком —
+/* ---- Канва: широкий горизонтальный ряд из четырёх равных виджетов,
+   heatmap занятий — отдельным широким модулем ниже, под ним полоса
+   отчётов. Ряды равной высоты, виджеты заполняют ячейку целиком —
    пустых полей нет. ---- */
 .dash .dashboard-canvas {
     display: flex;
@@ -797,13 +798,13 @@ input[data-typing-input]:autofill {
 
 @media (min-width: 768px) {
     .dash .dashboard-widgets {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
 @media (min-width: 1280px) {
     .dash .dashboard-widgets {
-        grid-template-columns: repeat(5, minmax(0, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 }
 

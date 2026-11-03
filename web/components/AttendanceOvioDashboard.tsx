@@ -9,9 +9,10 @@ import type { TimelineEvent } from "@/components/ovio/timeline/timeline";
 import type { AttendanceDashboardData } from "@/lib/attendance-dashboard";
 
 /**
- * Канва дашборда: пять виджетов метрик в один горизонтальный ряд равного
- * размера, ниже — полоса отчётов: слева журнал версий, справа лента
- * активности пользователей. Стили живут в globals.css в блоке
+ * Канва дашборда: четыре виджета метрик в один широкий горизонтальный ряд
+ * равного размера, heatmap занятий — отдельным широким модулем ниже, под
+ * ними — полоса отчётов: слева журнал версий, справа лента активности
+ * пользователей. Стили живут в globals.css в блоке
  * «Premium Utilitarian Minimalism», скоуп — класс .dash на странице.
  */
 export function AttendanceOvioDashboard({
@@ -40,9 +41,10 @@ export function AttendanceOvioDashboard({
         <div className="ovio-widget ovio-widget--history">
           <StarHistory data={data.history} repo="Занятия" />
         </div>
-        <div className="ovio-widget ovio-widget--daily">
-          <ContributionGraph data={data.days} endDate={data.endDate} compactMonths={6} />
-        </div>
+      </div>
+
+      <div className="ovio-widget ovio-widget--daily">
+        <ContributionGraph data={data.days} endDate={data.endDate} compactMonths={6} />
       </div>
 
       <div className="dashboard-reports no-print">
