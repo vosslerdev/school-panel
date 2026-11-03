@@ -5,7 +5,8 @@ import { RefreshCw } from "lucide-react";
 
 import { AttendanceOvioDashboard } from "@/components/AttendanceOvioDashboard";
 import type { Release } from "@/components/ovio/changelog/changelog";
-import { SwissDashboardHeader } from "@/components/SwissDashboardHeader";
+import type { TimelineEvent } from "@/components/ovio/timeline/timeline";
+import { DashboardHeader } from "@/components/DashboardHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -44,10 +45,12 @@ export function WorkspaceDashboard({
   teacherId: ownId,
   canPick = false,
   releases,
+  activity,
 }: {
   teacherId: number;
   canPick?: boolean;
   releases: Release[];
+  activity?: TimelineEvent[];
 }) {
   const [teacherId, setTeacherId] = useState(ownId ? String(ownId) : "");
   const [teachers, setTeachers] = useState<Option[]>([]);
@@ -80,17 +83,16 @@ export function WorkspaceDashboard({
   }, [load]);
 
   return (
-    <div className="swiss">
-      <SwissDashboardHeader
+    <div className="dash">
+      <DashboardHeader
         title="Дашборд"
         subtitle="Посещаемость по вашим предметам за последний год"
-        unit="Форма 02 · VSU.BY"
         rev={releases[0]?.version}
       >
         <Button type="button" variant="outline" size="sm" onClick={load}>
           <RefreshCw /> Обновить
         </Button>
-      </SwissDashboardHeader>
+      </DashboardHeader>
 
       {canPick && (
         <Card>
@@ -124,7 +126,7 @@ export function WorkspaceDashboard({
       )}
 
       {teacherId && data !== null && (
-        <AttendanceOvioDashboard data={data} rankingLabel="Предметы" releases={releases} />
+        <AttendanceOvioDashboard data={data} rankingLabel="Предметы" releases={releases} activity={activity} />
       )}
     </div>
   );

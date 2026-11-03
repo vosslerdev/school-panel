@@ -1,10 +1,12 @@
+import { toActivityEvents } from "@/components/ActivityFeed";
 import { AttendanceOvioDashboard } from "@/components/AttendanceOvioDashboard";
-import { SwissDashboardHeader } from "@/components/SwissDashboardHeader";
+import { DashboardHeader } from "@/components/DashboardHeader";
 import {
   buildAttendanceDashboard,
   type AttendanceClassRow,
   type AttendanceDashboardRow,
 } from "@/lib/attendance-dashboard";
+import { getDashboardActivity } from "@/lib/audit";
 import { gql } from "@/lib/graphql";
 import { getReleases } from "@/lib/releases";
 
@@ -22,7 +24,8 @@ interface DashboardData {
 
 export default async function Dashboard() {
   const from = new Date(Date.now() - 364 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const res = await gql<DashboardData>(
+  const [res, activityItems] = await Promise.all([
+    gql<DashboardData>(
     `query AttendanceDashboard($from: date!) {
       attendance: status(where: { class: { date: { _gte: $from } } }) {
         present
@@ -37,8 +40,10 @@ export default async function Dashboard() {
         discipline { name teacher { id name } }
       }
     }`,
-    { from },
-  );
+      { from },
+    ),
+    getDashboardActivity({ limit: 30 }),
+  ]);
 
   const attendance: AttendanceDashboardRow[] = (res.data?.attendance ?? []).map((item) => ({
     classId: item.class_id,
@@ -61,11 +66,10 @@ export default async function Dashboard() {
   const releases = getReleases();
 
   return (
-    <div className="swiss">
-      <SwissDashboardHeader
+    <div className="dash">
+      <DashboardHeader
         title="Обзор"
         subtitle="Занятия и посещаемость по всем преподавателям и группам за последний год"
-        unit="Форма 01 · VSU.BY"
         rev={releases[0]?.version}
       />
 
@@ -75,7 +79,12 @@ export default async function Dashboard() {
         </div>
       )}
 
-      <AttendanceOvioDashboard data={data} rankingLabel="Преподаватели" releases={releases} />
+      <AttendanceOvioDashboard
+        data={data}
+        rankingLabel="Преподаватели"
+        releases={releases}
+        activity={toActivityEvents(activityItems)}
+      />
     </div>
   );
 }

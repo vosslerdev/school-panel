@@ -7,14 +7,8 @@ import { useCellEntrance } from "../use-cell-entrance";
 import { unit, type ContributionCell } from "../year";
 import { formatNumber } from "@/lib/format";
 
-// Печатная шкала плотности: от волосяной линии к сплошному углю (1-bit ramp).
-const SCALE = [
-  "var(--ovio-line-2)",
-  "rgba(5, 5, 5, 0.28)",
-  "rgba(5, 5, 5, 0.52)",
-  "rgba(5, 5, 5, 0.76)",
-  "#050505",
-];
+// Зелёная GitHub-шкала интенсивности (решение из 1.78.0).
+const SCALE = ["var(--ovio-line-2)", "#9be9a8", "#40c463", "#30a14e", "#216e39"];
 const WEEKDAY_LABELS = ["", "Пн", "", "Ср", "", "Пт", ""];
 
 type CellProps = { cell: ContributionCell; tabbable: boolean; active: boolean };

@@ -29,7 +29,7 @@ export default function MinimalBundleSize({
     <article
       data-ovio-world="minimal"
       className={cn(
-        "flex w-full min-w-0 flex-col gap-5.5 rounded-[10px] border border-(--ovio-line) bg-(--ovio-surface) px-4 py-6.5 font-(family-name:--ovio-font) text-(--ovio-ink) sm:px-7",
+        "flex w-full min-w-0 flex-col gap-5.5 rounded-(--ovio-radius) border border-(--ovio-line) bg-(--ovio-surface) px-4 py-6.5 font-(family-name:--ovio-font) text-(--ovio-ink) sm:px-7",
         className,
       )}
     >
@@ -60,13 +60,13 @@ export default function MinimalBundleSize({
           <div
             role="img"
             aria-label={barLabel(r)}
-            className="relative h-1.5 bg-(--ovio-line-2) @container"
+            className="relative h-1.5 rounded-[3px] bg-(--ovio-line-2) @container"
           >
             <motion.div
-              className="absolute inset-0"
+              className="absolute inset-0 rounded-[3px]"
               initial={false}
               animate={{
-                clipPath: `inset(0 ${(1 - r.fill) * 100}% 0 0)`,
+                clipPath: `inset(0 ${(1 - r.fill) * 100}% 0 0 round 3px)`,
                 backgroundColor: r.over ? "var(--destructive)" : "var(--ovio-ink)",
               }}
               transition={slide}

@@ -53,6 +53,66 @@ export function sessionActor(session: Session): AuditActor {
 
 export const AUDIT_PAGE_SIZE = 30;
 
+export interface DashboardActivityItem {
+  id: number;
+  action: AuditAction;
+  summary: string;
+  actorEmail: string;
+  actorName: string | null;
+  ip: string | null;
+  userAgent: string | null;
+  via: string | null;
+  createdAt: string;
+}
+
+/**
+ * Последние события для виджета «Активность» на дашбордах. Читается от admin
+ * secret: у роли TEACHER прав на audit_log нет, поэтому собственные действия
+ * преподавателя сервер фильтрует по actor_id и отдаёт уже готовый список.
+ */
+export async function getDashboardActivity(
+  options: { actorId?: number; limit?: number } = {},
+): Promise<DashboardActivityItem[]> {
+  const limit = Math.min(Math.max(options.limit ?? 30, 1), 100);
+  const where = options.actorId ? { actor_id: { _eq: options.actorId } } : {};
+  const res = await gqlAdmin<{
+    items: {
+      id: number;
+      action: AuditAction;
+      summary: string;
+      actor_email: string;
+      ip: string | null;
+      user_agent: string | null;
+      via: string | null;
+      created_at: string;
+      actor: { teacher: { name: string } | null } | null;
+    }[];
+  }>(
+    `query DashboardActivity($where: audit_log_bool_exp!, $limit: Int!) {
+  items: audit_log(where: $where, order_by: { created_at: desc }, limit: $limit) {
+    id action summary actor_email ip user_agent via created_at
+    actor { teacher { name } }
+  }
+}`,
+    { where, limit },
+  );
+  if (res.errors) {
+    console.error("audit: лента дашборда не прочитана —", res.errors.map((e) => e.message).join("; "));
+    return [];
+  }
+  return (res.data?.items ?? []).map((r) => ({
+    id: r.id,
+    action: r.action,
+    summary: r.summary,
+    actorEmail: r.actor_email,
+    actorName: r.actor?.teacher?.name ?? null,
+    ip: r.ip,
+    userAgent: r.user_agent,
+    via: r.via,
+    createdAt: r.created_at,
+  }));
+}
+
 export async function getAuditLog(
   query: { action?: string; page?: number; size?: number } = {},
 ): Promise<AuditPage> {

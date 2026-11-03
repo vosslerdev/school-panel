@@ -466,119 +466,130 @@ input[data-typing-input]:autofill {
 }
 
 /*
- * Swiss Industrial Print — дашборды «Обзор» и «Рабочее пространство».
- * Лист необработанной бумаги, угольные волосяные линии сетки-чертежа,
- * авиационный красный — единственный акцент. Радиусы и тени запрещены.
- * Палитра жёстко зафиксирована независимо от темы приложения: тёмная
- * тема окружает «печатный лист», но не перекрашивает его.
+ * Premium Utilitarian Minimalism — дашборды «Обзор» и «Рабочее пространство».
+ * Тёплый монохром, редакционный сериф Newsreader в заголовках, моношрифт
+ * метаданных, карточки 1px #EAEAEA / r12 со щедрым внутренним пространством.
+ * Цвет — дефицитный ресурс: только приглушённые пастели для семантики.
+ * Механика равных виджетов (grid-auto-rows: 1fr и внутренние тяги) из 1.84.0
+ * сохранена — меняется только кожа.
  */
-.swiss {
-    --swiss-paper: #f4f4f0;
-    --swiss-paper-2: #eae8e3;
-    --swiss-ink: #050505;
-    --swiss-ink-70: rgba(5, 5, 5, 0.7);
-    --swiss-ink-55: rgba(5, 5, 5, 0.55);
-    --swiss-ink-35: rgba(5, 5, 5, 0.35);
-    --swiss-red: #e61919;
+.dash {
+    --bone: #fbfbfa;
+    --dash-card: #ffffff;
+    --dash-hair: #eaeaea;
+    --dash-ink: #2f3437; /* текст никогда не чистый чёрный */
+    --dash-muted: #787774;
+    --dash-track: #f1f0ee;
+    --pale-red-bg: #fbebec;
+    --pale-red-fg: #9f2f2d;
+    --pale-yellow-bg: #fbf3db;
+    --pale-yellow-fg: #956400;
+    --pale-green-bg: #edf3ec;
+    --pale-green-fg: #346538;
 
-    position: relative;
     display: flex;
     min-height: 0;
     flex-direction: column;
-    gap: 1.25rem;
-    border: 2px solid var(--swiss-ink);
-    background: var(--swiss-paper);
-    color: var(--swiss-ink);
-    padding: 1.25rem;
+    gap: 1.5rem;
+    background: var(--bone);
+    border-radius: 12px;
+    padding: 1.5rem;
 
-    /* Переназначенные токены shadcn/ui: элементы внутри листа (Card, Select,
-       Button, Skeleton) автоматически становятся частью печатной системы. */
-    --background: var(--swiss-paper);
-    --foreground: var(--swiss-ink);
-    --card: var(--swiss-paper);
-    --card-foreground: var(--swiss-ink);
-    --muted: var(--swiss-paper-2);
-    --muted-foreground: var(--swiss-ink-55);
-    --border: var(--swiss-ink);
-    --input: var(--swiss-ink-35);
-    --ring: var(--swiss-red);
-    --destructive: var(--swiss-red);
-    --success: var(--swiss-ink);
+    /* Шадкн-токены внутри канвы подстраиваются под тёплую палитру. */
+    --background: var(--bone);
+    --foreground: var(--dash-ink);
+    --card: var(--dash-card);
+    --card-foreground: var(--dash-ink);
+    --muted: var(--dash-track);
+    --muted-foreground: var(--dash-muted);
+    --border: var(--dash-hair);
+    --input: var(--dash-hair);
+    --ring: #111111;
+    --success: var(--pale-green-fg);
+    --destructive: var(--pale-red-fg);
 }
 
-/* Механическое зерно бумаги: едва заметный шум поверх всего листа. */
-.swiss::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)' opacity='0.05'/></svg>");
+/* Тёмная тема: канва растворяется в фоне приложения, значения зеркалят
+   тёмные токены globals.css (.dark). */
+.dark .dash {
+    --bone: transparent;
+    --dash-card: oklch(0.205 0 0);
+    --dash-hair: oklch(1 0 0 / 10%);
+    --dash-ink: oklch(0.985 0 0);
+    --dash-muted: oklch(0.708 0 0);
+    --dash-track: oklch(0.269 0 0);
+
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+    --success: oklch(0.704 0.15 152);
+    --destructive: oklch(0.704 0.191 22.216);
 }
 
-.swiss > * {
-    position: relative;
-    z-index: 1;
-}
-
-/* Ни одного скругления на листе: утилиты Tailwind перекрываются
-   неслойным правилом (каскадные слои проигрывают обычным стилям). */
-.swiss :is([class*="rounded-"], .rounded-full) {
-    border-radius: 0;
-}
-
-/* Ovio-виджеты переводятся на печатную палитру через их собственные
+/* Ovio-виджеты переводятся на тёплую палитру через их собственные
    переменные: компоненты не меняются, меняется только среда. */
-.swiss [data-ovio-world="minimal"] {
-    --ovio-stage: var(--swiss-paper);
-    --ovio-surface: var(--swiss-paper);
-    --ovio-ink: var(--swiss-ink);
-    --ovio-ink-2: var(--swiss-ink-70);
-    --ovio-muted: var(--swiss-ink-55);
-    --ovio-faint: var(--swiss-ink-35);
-    --ovio-line: var(--swiss-ink);
-    --ovio-line-2: var(--swiss-ink-35);
-    --ovio-track: var(--swiss-paper-2);
-    --ovio-accent: var(--swiss-red);
-    --ovio-on-accent: var(--swiss-paper);
-    --ovio-radius: 0px;
+.dash [data-ovio-world="minimal"] {
+    --ovio-stage: var(--bone);
+    --ovio-surface: var(--dash-card);
+    --ovio-ink: var(--dash-ink);
+    --ovio-ink-2: var(--dash-ink);
+    --ovio-muted: var(--dash-muted);
+    --ovio-faint: #b9b8b4;
+    --ovio-line: var(--dash-hair);
+    --ovio-line-2: var(--dash-hair);
+    --ovio-track: var(--dash-track);
+    --ovio-accent: #111111;
+    --ovio-on-accent: #ffffff;
+    --ovio-radius: 12px;
     --ovio-font: var(--font-sans);
     --ovio-mono: var(--font-mono);
 }
 
-/* ---- Шапка листа: макротипографика + двойная линейка (3px красная,
-   ниже 1px угольная — классика швейцарских спецификаций). ---- */
-.swiss-header {
-    position: relative;
+.dark .dash [data-ovio-world="minimal"] {
+    --ovio-faint: oklch(0.488 0 0);
+    --ovio-accent: oklch(0.985 0 0);
+    --ovio-on-accent: oklch(0.145 0 0);
+}
+
+/* ---- Шапка: серифный заголовок, моноширинная служебная строка,
+   одна волосяная линейка снизу. ---- */
+.dash-header {
     display: flex;
     flex-direction: column;
-    gap: 0.875rem;
-    border-bottom: 3px solid var(--swiss-red);
-    padding-bottom: 1rem;
+    gap: 0.75rem;
+    border-bottom: 1px solid var(--dash-hair);
+    padding-bottom: 1.25rem;
 }
 
-.swiss-header::after {
-    content: "";
-    position: absolute;
-    right: 0;
-    bottom: -7px;
-    left: 0;
-    border-bottom: 1px solid var(--swiss-ink);
-}
-
-.swiss-header__meta {
+.dash-header__meta {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 0.5rem 1.5rem;
     font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 0.1em;
+    font-size: 11px;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: var(--swiss-ink-55);
+    color: var(--dash-muted);
 }
 
-.swiss-header__row {
+/* Приветствие по времени суток — курсивный сериф над заголовком. */
+.dash-header__greet {
+    margin: 0 0 0.375rem;
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-size: 1.25rem;
+    letter-spacing: -0.01em;
+    color: var(--dash-muted);
+}
+
+.dash-header__row {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
@@ -586,184 +597,243 @@ input[data-typing-input]:autofill {
     gap: 1rem;
 }
 
-.swiss-header__title {
+.dash-header__title {
     margin: 0;
-    font-size: clamp(2.75rem, 6vw, 5rem);
-    font-weight: 800;
-    letter-spacing: -0.05em;
-    line-height: 0.9;
-    text-transform: uppercase;
+    font-family: var(--font-serif);
+    font-size: clamp(2.5rem, 5vw, 3.75rem);
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
 }
 
-.swiss-header__sub {
+.dash-header__sub {
     max-width: 60ch;
-    margin: 0.625rem 0 0;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--swiss-ink-55);
+    margin: 0.5rem 0 0;
+    font-size: 0.875rem;
+    line-height: 1.6;
+    color: var(--dash-muted);
 }
 
-.swiss-header__side {
+.dash-header__side {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.75rem;
 }
 
-.swiss-header__rev {
-    background: var(--swiss-red);
-    color: var(--swiss-paper);
-    padding: 0.3rem 0.6rem;
+/* Версия — пастельная пилюля, а не кричащий штамп. */
+.dash-header__rev {
+    background: var(--pale-yellow-bg);
+    color: var(--pale-yellow-fg);
+    border-radius: 9999px;
+    padding: 0.25rem 0.75rem;
     font-family: var(--font-mono);
     font-size: 11px;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
 }
 
-.swiss-header time {
+.dash-header time {
     font-family: var(--font-mono);
     font-size: 11px;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: var(--swiss-ink-70);
+    color: var(--dash-muted);
 }
 
-/* ---- Сетка-чертёж: фон = уголь, просветы в 1px между ячейками дают
-   математически ровные волосяные линии без единого border. ---- */
-.swiss-dashboard .dashboard-with-activity {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 26rem;
-    gap: 1px;
-    align-items: stretch;
-    background: var(--swiss-ink);
+/* ---- Канва: один горизонтальный ряд из пяти равных виджетов, под ним
+   полоса отчётов. Ряды равной высоты, виджеты заполняют ячейку целиком —
+   пустых полей нет. ---- */
+.dash .dashboard-canvas {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
 }
 
-.swiss-dashboard .dashboard-widgets {
+.dash .dashboard-widgets {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
     grid-auto-rows: 1fr;
-    background: var(--swiss-ink);
 }
 
-.swiss-dashboard .ovio-widget {
+/* Таб-бары внутри узких виджетов забирают всю ширину ячейки. */
+.dash .ovio-widget--months [class*="w-72"],
+.dash .ovio-widget--ranking [class*="w-60"] {
+    width: 100%;
+}
+
+.dash .ovio-widget {
     display: flex;
     min-width: 0;
-    background: var(--swiss-paper);
 }
 
-.swiss-dashboard .ovio-widget--daily {
-    grid-column: 1 / -1;
-}
-
-.swiss-dashboard .ovio-widget > [data-ovio-world="minimal"] {
+.dash .ovio-widget > [data-ovio-world="minimal"] {
     flex: 1;
     width: 100%;
     max-width: none;
-    border: 0;
     gap: 1rem;
     padding: 1.25rem;
 }
 
 /* Крупные числа всех виджетов приводятся к одной шкале. */
-.swiss-dashboard .ovio-widget [class*="text-[52px]"],
-.swiss-dashboard .ovio-widget [class*="text-[56px]"],
-.swiss-dashboard .ovio-widget [class*="clamp(34px"] {
-    font-size: clamp(2.5rem, 3.5vw, 3.5rem);
-    letter-spacing: -0.045em;
+.dash .ovio-widget [class*="text-[52px]"],
+.dash .ovio-widget [class*="text-[56px]"],
+.dash .ovio-widget [class*="clamp(34px"] {
+    font-size: clamp(1.75rem, 2vw, 2.75rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
 }
 
 /* Внутренние блоки тянутся: графики забирают свободную высоту,
-   нижние строки прижаты к низу ячейки — пустых полей нет. */
-.swiss-dashboard .ovio-widget > [data-ovio-world="minimal"] > :last-child {
+   нижние строки прижаты к низу ячейки. */
+.dash .ovio-widget > [data-ovio-world="minimal"] > :last-child {
     margin-top: auto;
 }
 
-.swiss-dashboard .ovio-widget--months
-    > [data-ovio-world="minimal"]
-    > div:last-child {
+.dash .ovio-widget--months > [data-ovio-world="minimal"] > div:last-child {
     flex: 1;
     justify-content: space-evenly;
 }
 
-.swiss-dashboard .ovio-widget--ranking
-    > [data-ovio-world="minimal"]
-    > :last-child {
+.dash .ovio-widget--ranking > [data-ovio-world="minimal"] > :last-child {
     margin-top: 0;
 }
 
-.swiss-dashboard .ovio-widget--ranking ol {
+.dash .ovio-widget--ranking ol {
     flex: 1;
     display: flex;
     flex-direction: column;
     justify-content: space-evenly;
 }
 
-.swiss-dashboard .ovio-widget--weeks [role="img"] {
+.dash .ovio-widget--weeks [role="img"] {
     height: auto;
     flex: 1 1 auto;
     min-height: 5.5rem;
 }
 
-.swiss-dashboard .ovio-widget--daily
-    > [data-ovio-world="minimal"]
-    > :nth-child(2) {
+.dash .ovio-widget--daily > [data-ovio-world="minimal"] > :nth-child(2) {
     flex: 1;
     min-height: 0;
 }
 
-/* Колонка журнала версий растягивается на высоту сетки. */
-.swiss-dashboard .dashboard-activity {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    background: var(--swiss-paper);
+/* ---- Полоса отчётов: слева журнал версий, справа лента активности.
+   Карточки одной фиксированной высоты, каждая прокручивается внутри себя. ---- */
+.dash .dashboard-reports {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 1rem;
+    height: 34rem;
 }
 
-.swiss-dashboard .dashboard-activity > [data-ovio-world="minimal"] {
+.dash .dashboard-report {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+}
+
+.dash .dashboard-report > * {
     flex: 1;
     width: 100%;
     max-width: none;
-    max-height: none;
+}
+
+.dash .dashboard-report--changelog > [data-ovio-world="minimal"] {
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
 }
 
-@media (min-width: 1600px) {
-    .swiss-dashboard .dashboard-widgets {
+/* Карточка «Активность»: тот же хром, что у виджетов — hairline и r12. */
+.dash .activity-card {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    border: 1px solid var(--dash-hair);
+    border-radius: 12px;
+    background: var(--dash-card);
+    padding: 1.25rem;
+}
+
+.dash .activity-card__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--dash-hair);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--dash-muted);
+}
+
+.dash .activity-card__title {
+    margin: 0;
+}
+
+.dash .activity-card__empty {
+    margin: auto 0;
+    font-size: 0.875rem;
+    color: var(--dash-muted);
+}
+
+/* Timeline занимает всё место под шапкой карточки и заполняет его целиком. */
+.dash .activity-card [role="region"] {
+    flex: 1;
+    min-height: 0;
+}
+
+.dash .activity-card [data-scrolls] {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+}
+
+@media (min-width: 768px) {
+    .dash .dashboard-widgets {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
+}
 
-    .swiss-dashboard .ovio-widget--daily {
-        grid-column: span 2;
+@media (min-width: 1280px) {
+    .dash .dashboard-widgets {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
     }
 }
 
 @media (max-width: 1100px) {
-    .swiss-dashboard .dashboard-with-activity {
+    /* Отчёты складываются в колонку и живут своей естественной высотой:
+       журнал и лента прокручиваются в собственных рамках. */
+    .dash .dashboard-reports {
         grid-template-columns: minmax(0, 1fr);
+        height: auto;
     }
 
-    .swiss-dashboard .dashboard-activity > [data-ovio-world="minimal"] {
+    .dash .dashboard-report--changelog > [data-ovio-world="minimal"] {
+        flex: none;
         max-height: 36rem;
+    }
+
+    .dash .activity-card [data-scrolls] {
+        flex: none;
+        max-height: var(--timeline-height, 26.875rem);
     }
 }
 
 @media (max-width: 640px) {
-    .swiss-dashboard .dashboard-widgets {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .swiss-dashboard .ovio-widget--daily {
-        grid-column: auto;
+    .dash {
+        padding: 1rem;
     }
 }
 
 @media print {
-    .swiss-dashboard .dashboard-with-activity {
-        grid-template-columns: minmax(0, 1fr);
+    .dash .dashboard-widgets {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
