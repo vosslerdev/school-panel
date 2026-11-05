@@ -9,7 +9,6 @@ import {
   List,
   Search,
   Phone,
-  Sparkles,
   UserPlus,
   UserX,
   Users,
@@ -49,6 +48,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PersonChip, PersonMonogram, plural } from "@/components/people-primitives";
 import { PrintButton } from "@/components/PrintButton";
+import { TeacherSelect } from "@/components/TeacherSelect";
 import { DateRangePicker, type AbsencesRangeValue } from "@/components/DateRangePicker";
 import { ReportButtons } from "@/components/ReportButtons";
 import { TeacherPicker } from "@/components/TeacherPicker";
@@ -927,10 +927,10 @@ interface AbsencesDetail {
 
 function StudentStat({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
-    <div className="rounded-2xl border border-border/70 bg-card px-4 py-3">
-      <div className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</div>
-      <div className="mt-1 text-2xl leading-none font-semibold tracking-tight">{value}</div>
-      <div className="mt-1 text-xs text-muted-foreground">{hint}</div>
+    <div className="st-stat">
+      <p className="dash-kicker">{label}</p>
+      <div className="st-stat__value">{value}</div>
+      <div className="st-stat__hint">{hint}</div>
     </div>
   );
 }
@@ -939,49 +939,36 @@ function StudentCard({ student, max, index, onOpen }: { student: StudentRow; max
   const share = max > 0 ? Math.round((student.absences / max) * 100) : 0;
   const hot = student.absences > 0;
   return (
-    <Card
+    <div
       style={{ animationDelay: `${Math.min(index, 11) * 40}ms` }}
-      className="group animate-in fade-in slide-in-from-bottom-2 fill-mode-both motion-reduce:animate-none relative cursor-pointer overflow-hidden rounded-2xl border-border/70 transition-all duration-300 ease-out hover:-translate-y-1 hover:border-foreground/15 hover:shadow-[0_18px_40px_-24px_rgb(15_23_42/0.45)] motion-reduce:hover:translate-y-0"
+      className="st-card"
       onClick={onOpen}
     >
-      <div className="absolute inset-x-0 top-0 h-0.5 scale-x-0 bg-gradient-to-r from-sky-500 via-violet-500 to-emerald-500 transition-transform duration-300 group-hover:scale-x-100 motion-reduce:transition-none" />
-
-      <CardContent className="relative grid gap-3 p-5">
-        <div className="flex items-center gap-3">
-          <PersonMonogram id={student.id} name={student.name} className="size-12 text-sm" />
-          <div className="min-w-0">
-            <div className="truncate text-[15px] leading-tight font-semibold tracking-tight">
-              {student.name}
-            </div>
-            <div className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-muted-foreground">
-              <Users className="size-3.5 shrink-0" />
-              {student.group}
-            </div>
+      <div className="flex items-center gap-3">
+        <PersonMonogram id={student.id} name={student.name} className="size-12 text-sm" square />
+        <div className="min-w-0">
+          <div className="truncate text-[15px] leading-tight font-semibold tracking-tight">
+            {student.name}
           </div>
-          <div className="ml-auto text-right">
-            <div
-              className={`text-2xl leading-none font-semibold tracking-tight ${
-                hot ? "text-destructive" : "text-muted-foreground/60"
-              }`}
-            >
-              {student.absences}
-            </div>
-            <div className="mt-1 text-[10px] tracking-wide text-muted-foreground uppercase">
-              {plural(student.absences, "пропуск", "пропуска", "пропусков")}
-            </div>
+          <div className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-muted-foreground">
+            <Users className="size-3.5 shrink-0" />
+            {student.group}
           </div>
         </div>
-
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-          <div
-            className={`h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none ${
-              hot ? "bg-destructive/80" : "bg-muted-foreground/25"
-            }`}
-            style={{ width: `${Math.max(hot ? 6 : 0, share)}%` }}
-          />
+        <div className="ml-auto text-right">
+          <div className={`st-card__num ${hot ? "st-card__num--hot" : "st-card__num--calm"}`}>
+            {student.absences}
+          </div>
+          <div className="mt-1 text-[10px] font-medium tracking-[0.08em] text-muted-foreground uppercase">
+            {plural(student.absences, "пропуск", "пропуска", "пропусков")}
+          </div>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+
+      <div className="st-bar w-full">
+        <span style={{ width: `${Math.max(hot ? 6 : 0, share)}%` }} />
+      </div>
+    </div>
   );
 }
 
@@ -990,23 +977,27 @@ function StudentLine({ student, max, index, onOpen }: { student: StudentRow; max
   return (
     <div
       style={{ animationDelay: `${Math.min(index, 11) * 28}ms` }}
-      className="animate-in fade-in slide-in-from-bottom-1 fill-mode-both motion-reduce:animate-none flex cursor-pointer items-center gap-3 rounded-2xl border border-border/70 bg-card px-4 py-3 transition-colors duration-200 hover:border-foreground/15 hover:bg-accent/30"
+      className="st-line"
       onClick={onOpen}
     >
-      <PersonMonogram id={student.id} name={student.name} className="size-9 text-xs" />
+      <PersonMonogram id={student.id} name={student.name} className="size-9 text-xs" square />
       <div className="min-w-[10rem] flex-1">
-        <div className="truncate text-sm font-medium tracking-tight">{student.name}</div>
+        <div className="truncate text-sm font-semibold tracking-tight">{student.name}</div>
         <div className="truncate text-xs text-muted-foreground">{student.group}</div>
       </div>
-      <div className="hidden h-1.5 w-40 overflow-hidden rounded-full bg-muted sm:block">
-        <div
-          className={`h-full rounded-full ${student.absences > 0 ? "bg-destructive/80" : "bg-muted-foreground/25"}`}
+      <div className="st-bar hidden sm:block">
+        <span
+          className={student.absences > 0 ? "" : "opacity-30"}
           style={{ width: `${Math.max(student.absences > 0 ? 6 : 0, share)}%` }}
         />
       </div>
-      <Badge variant={student.absences > 0 ? "destructive" : "secondary"} className="w-14 justify-center">
+      <span
+        className={`text-base font-extrabold tracking-tight tabular-nums ${
+          student.absences > 0 ? "text-(--pale-red-fg)" : "text-muted-foreground"
+        }`}
+      >
         {student.absences}
-      </Badge>
+      </span>
     </div>
   );
 }
@@ -1085,15 +1076,7 @@ export function StudentsTab() {
 
   return (
     <div className="grid gap-5">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight">Студенты</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Все академические группы сразу: кто и сколько раз отсутствовал. Отчёт только для просмотра.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
           <DateRangePicker value={range} onChange={setRange} />
           <div className="flex flex-wrap items-center gap-1.5">
             <ReportButtons
@@ -1111,14 +1094,14 @@ export function StudentsTab() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Поиск по ФИО…"
-              className="h-9 rounded-full bg-muted/40 pr-9 pl-9 transition-colors focus-visible:bg-background"
+              className="h-9 w-full pr-9 pl-9 sm:w-72"
             />
             {search && (
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="absolute top-1/2 right-1 size-7 -translate-y-1/2 rounded-full"
+                className="absolute top-1/2 right-1 size-7 -translate-y-1/2"
                 onClick={() => setSearch("")}
                 aria-label="Сбросить поиск"
               >
@@ -1127,12 +1110,12 @@ export function StudentsTab() {
             )}
           </div>
 
-          <div className="hidden rounded-full border p-0.5 sm:flex">
+          <div className="hidden rounded-md border p-0.5 sm:flex">
             <Button
               type="button"
               size="icon"
               variant={view === "grid" ? "secondary" : "ghost"}
-              className="size-7 rounded-full"
+              className="size-7 rounded-md"
               aria-label="Плиткой"
               aria-pressed={view === "grid"}
               onClick={() => setView("grid")}
@@ -1143,7 +1126,7 @@ export function StudentsTab() {
               type="button"
               size="icon"
               variant={view === "list" ? "secondary" : "ghost"}
-              className="size-7 rounded-full"
+              className="size-7 rounded-md"
               aria-label="Списком"
               aria-pressed={view === "list"}
               onClick={() => setView("list")}
@@ -1152,9 +1135,8 @@ export function StudentsTab() {
             </Button>
           </div>
         </div>
-      </header>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="st-stats">
         <StudentStat
           label="Студентов"
           value={String(all.length)}
@@ -1178,12 +1160,8 @@ export function StudentsTab() {
             key={f.value}
             type="button"
             onClick={() => setAbsenceFilter(f.value)}
-            aria-current={absenceFilter === f.value ? "true" : undefined}
-            className={`rounded-full border px-3 py-1 text-sm transition-colors ${
-              absenceFilter === f.value
-                ? "border-primary bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-accent hover:text-foreground"
-            }`}
+            aria-pressed={absenceFilter === f.value}
+            className="st-filter"
           >
             {f.label} · {f.count}
           </button>
@@ -1192,11 +1170,7 @@ export function StudentsTab() {
           type="button"
           onClick={() => setIncludeArchived((v) => !v)}
           aria-pressed={includeArchived}
-          className={`rounded-full border px-3 py-1 text-sm transition-colors ${
-            includeArchived
-              ? "border-foreground/30 bg-muted text-foreground"
-              : "text-muted-foreground hover:bg-accent hover:text-foreground"
-          }`}
+          className="st-filter"
         >
           {includeArchived ? "Включая выпущенные и архив" : "Только активные"}
         </button>
@@ -1239,13 +1213,13 @@ export function StudentsTab() {
       </div>
 
       {overview === null ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-28 rounded-2xl" />
+            <Skeleton key={i} className="h-28 rounded-xl" />
           ))}
         </div>
       ) : students.length === 0 ? (
-        <Empty className="rounded-2xl border border-dashed">
+        <Empty className="rounded-xl border border-dashed">
           <EmptyHeader>
             <EmptyMedia className="rounded-2xl">
               <Search className="size-7" />
@@ -1277,7 +1251,7 @@ export function StudentsTab() {
           ))}
         </div>
       ) : (
-        <div className="grid gap-2">
+        <div className="dash-card grid gap-0">
           {visible.map((s, i) => (
             <StudentLine key={s.id} student={s} max={maxAbsences} index={i} onOpen={() => void openStudent(s)} />
           ))}
@@ -1292,8 +1266,7 @@ export function StudentsTab() {
         </div>
       )}
 
-      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Sparkles className="size-3.5" />
+      <p className="text-xs text-muted-foreground">
         Считаются отметки «не пришёл» по всем занятиям групп — это и есть суммарные пропуски. Клик по студенту — все его пропуски.
       </p>
 
@@ -1321,7 +1294,7 @@ export function StudentsTab() {
               <Skeleton className="h-12 w-full rounded-lg" />
             </div>
           ) : detail && detail.absences.length === 0 ? (
-            <Empty className="rounded-2xl border border-dashed">
+            <Empty className="rounded-xl border border-dashed">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
                   <ClipboardCheck />
@@ -1367,21 +1340,11 @@ interface CuratorGroup {
 
 export function CuratorTab({ teacherId: ownId, canPick = false }: { teacherId: number; canPick?: boolean }) {
   const [teacherId, setTeacherId] = useState(ownId ? String(ownId) : "");
-  const [teachers, setTeachers] = useState<Option[]>([]);
   const [groups, setGroups] = useState<CuratorGroup[] | null>(null);
   const [groupId, setGroupId] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<{ id: number; name: string; phone: string } | null>(null);
-
-  // Список преподавателей — только администратору: он смотрит кураторство
-  // любого преподавателя, преподаватель видит только себя.
-  useEffect(() => {
-    if (!canPick) return;
-    void eapi<{ items: Option[] }>("teacher", { action: "options", ref: "teacher" }).then((r) => {
-      if (r.data) setTeachers(r.data.items);
-    });
-  }, [canPick]);
 
   const load = useCallback(() => {
     if (!teacherId) return;
@@ -1474,41 +1437,19 @@ export function CuratorTab({ teacherId: ownId, canPick = false }: { teacherId: n
   };
 
   return (
-    <div className="grid gap-5">
-      <header>
-        <h2 className="text-xl font-semibold tracking-tight">Кураторство</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Состав групп, где преподаватель куратор. Куратора назначает администратор.
-        </p>
-      </header>
-
+    <div className="grid gap-4">
       {canPick && (
-        <Card className="rounded-2xl border-border/70">
-          <CardContent className="flex flex-wrap items-end gap-3 p-5">
-            <div className="grid min-w-72 gap-1.5">
-              <Label>Преподаватель</Label>
-              <Select value={teacherId || undefined} onValueChange={setTeacherId}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder={teachers.length ? "— выберите —" : "нет преподавателей"} />
-                </SelectTrigger>
-                <SelectContent>
-                  {teachers.map((t) => (
-                    <SelectItem key={t.id} value={String(t.id)}>
-                      {t.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </CardContent>
-        </Card>
+        <TeacherSelect
+          value={teacherId ? Number(teacherId) : 0}
+          onChange={(id) => setTeacherId(String(id))}
+        />
       )}
 
       {!teacherId && (
         <p className="text-sm text-muted-foreground">Выберите преподавателя, чтобы посмотреть его курируемые группы.</p>
       )}
 
-      {teacherId && groups === null && <Skeleton className="h-24 w-full rounded-lg" />}
+      {teacherId && groups === null && <Skeleton className="h-24 w-full rounded-xl" />}
 
       {teacherId && groups !== null && groups.length === 0 && (
         <Empty>
@@ -1527,8 +1468,8 @@ export function CuratorTab({ teacherId: ownId, canPick = false }: { teacherId: n
       {group && (
         <>
           {groups!.length > 1 && (
-            <div className="grid gap-1.5 sm:w-72">
-              <Label>Группа</Label>
+            <div className="dash-field sm:w-72">
+              <Label className="dash-kicker">Группа</Label>
               <Select value={group.id ? String(group.id) : undefined} onValueChange={setGroupId}>
                 <SelectTrigger className="w-full">
                   <SelectValue />
@@ -1544,24 +1485,22 @@ export function CuratorTab({ teacherId: ownId, canPick = false }: { teacherId: n
             </div>
           )}
 
-          <Card className="rounded-2xl border-border/70">
-            <CardHeader className="pb-3">
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                  <CardTitle className="text-base tracking-tight">Группа {group.name}</CardTitle>
-                  <CardDescription>
-                    {group.students.length}{" "}
-                    {plural(group.students.length, "студент", "студента", "студентов")}
-                    {group.students.filter((s) => s.phone).length > 0 &&
-                      ` · с телефоном ${group.students.filter((s) => s.phone).length}`}
-                  </CardDescription>
-                </div>
-                <PersonChip icon={Users}>
-                  куратор ведёт состав
-                </PersonChip>
+          <section className="dash-card">
+            <div className="dash-head">
+              <div>
+                <h2 className="m-0 text-lg font-bold tracking-tight">Группа {group.name}</h2>
+                <p className="dash-head__sub">
+                  {group.students.length}{" "}
+                  {plural(group.students.length, "студент", "студента", "студентов")}
+                  {group.students.filter((s) => s.phone).length > 0 &&
+                    ` · с телефоном ${group.students.filter((s) => s.phone).length}`}
+                </p>
               </div>
-            </CardHeader>
-            <CardContent className="grid gap-2">
+              <PersonChip icon={Users}>
+                куратор ведёт состав
+              </PersonChip>
+            </div>
+            <div className="grid">
               {group.students.length === 0 ? (
                 <Empty className="rounded-2xl border border-dashed">
                   <EmptyHeader>
@@ -1577,11 +1516,11 @@ export function CuratorTab({ teacherId: ownId, canPick = false }: { teacherId: n
                   <div
                     key={s.id}
                     style={{ animationDelay: `${Math.min(i, 11) * 25}ms` }}
-                    className="animate-in fade-in slide-in-from-bottom-1 fill-mode-both motion-reduce:animate-none group flex flex-wrap items-center gap-3 rounded-2xl border border-border/70 bg-card p-3 transition-colors duration-200 hover:border-foreground/15 hover:bg-accent/30"
+                    className="cur-row"
                   >
-                    <PersonMonogram id={s.id} name={s.name} className="size-10 text-xs" />
-                    <div className="min-w-[10rem] flex-1">
-                      <div className="truncate text-sm font-medium tracking-tight">{s.name}</div>
+                    <PersonMonogram id={s.id} name={s.name} className="size-10 text-xs" square />
+                    <div className="cur-row__name">
+                      <div className="truncate text-sm font-semibold tracking-tight">{s.name}</div>
                       {s.phone ? (
                         <div className="mt-1">
                           <PersonChip icon={Phone} href={`tel:${s.phone.replace(/[^\d+]/g, "")}`}>
@@ -1594,9 +1533,9 @@ export function CuratorTab({ teacherId: ownId, canPick = false }: { teacherId: n
                     </div>
                     <div className="flex items-center gap-1.5">
                       {s.status === "archived" && (
-                        <Badge variant="outline" title="Студент в архиве: скрыт из отчётов, отметки сохранены">
+                        <span className="dash-tag dash-tag--neutral" title="Студент в архиве: скрыт из отчётов, отметки сохранены">
                           в архиве
-                        </Badge>
+                        </span>
                       )}
                       <Button
                         type="button"
@@ -1629,26 +1568,24 @@ export function CuratorTab({ teacherId: ownId, canPick = false }: { teacherId: n
                   </div>
                 ))
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </section>
 
-          <Card className="rounded-2xl border-border/70">
-            <CardHeader className="pb-3">
+          <section className="dash-card">
+            <div className="dash-head">
               <div>
-                <CardTitle className="text-base tracking-tight">Добавить студента</CardTitle>
-                <CardDescription>Студент — учебная запись профиля, без учётной записи и почты</CardDescription>
+                <p className="dash-kicker">Добавить студента</p>
+                <p className="dash-head__sub">Студент — учебная запись профиля, без учётной записи и почты</p>
               </div>
-            </CardHeader>
-            <CardContent className="grid gap-2">
-              <div className="grid gap-1.5">
-                <Label>ФИО</Label>
-                <Input placeholder="Иванов Иван" value={name} onChange={(e) => setName(e.target.value)} />
-              </div>
-              <Button type="button" className="w-fit" disabled={busy || !name.trim()} onClick={() => void addStudent()}>
-                {busy && <Spinner />} Добавить
-              </Button>
-            </CardContent>
-          </Card>
+            </div>
+            <div className="dash-field">
+              <Label className="dash-kicker">ФИО</Label>
+              <Input placeholder="Иванов Иван" value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <Button type="button" className="w-fit" disabled={busy || !name.trim()} onClick={() => void addStudent()}>
+              {busy && <Spinner />} Добавить
+            </Button>
+          </section>
         </>
       )}
 
@@ -1660,7 +1597,7 @@ export function CuratorTab({ teacherId: ownId, canPick = false }: { teacherId: n
           </DialogHeader>
           {editing && (
             <div className="grid gap-2">
-              <div className="grid gap-1.5">
+              <div className="dash-field">
                 <Label>ФИО</Label>
                 <Input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
               </div>

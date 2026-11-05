@@ -12,6 +12,8 @@ import { prepareEmail, validatePassword } from "@/lib/validation";
 // Пароль можно задать вручную или получить сгенерированный: он показывается
 // один раз в ответе, в БД уходит только scrypt-хеш. Студентам пароли не
 // выдаются: учётных записей у них нет (решение владельца 2026-10-15).
+// Админов деканатов (DEAN_ADMIN) ищут по почте: телефона в профиле у них
+// нет, а смену их пароля делает глобальный администратор.
 //
 // После смены все активные сессии пользователя завершаются — со старым
 // паролем войти больше нельзя.
@@ -24,6 +26,8 @@ interface UserRow {
   id: number;
   email: string;
   role: string;
+  /** ФИО администратора из app_user; у преподавателя — из строки teacher */
+  name: string | null;
   teacher: { name: string; phone: string | null } | null;
 }
 
@@ -41,7 +45,7 @@ function toPublicUser(user: UserRow): PublicUser {
   return {
     id: user.id,
     role: user.role,
-    name: user.teacher?.name ?? user.email,
+    name: user.teacher?.name ?? user.name ?? user.email,
     email: user.email,
   };
 }
@@ -50,7 +54,7 @@ async function loadUsers(): Promise<UserRow[]> {
   const res = await gql<{ items: UserRow[] }>(
     `query U {
   items: app_user(order_by: { id: asc }) {
-    id email role
+    id email role name
     teacher { name phone }
   }
 }`,
@@ -139,12 +143,27 @@ export async function POST(req: NextRequest) {
     if (!target) {
       return notFound("Учётная запись не найдена");
     }
-    // Пароли администраторов этой точкой не меняются: админ сбрасывает свой
-    // пароль скриптом (scripts/create_user.py --reset), чтобы не запереть
-    // единственный административный вход ошибочным значением.
-    if (target.role !== "TEACHER") {
+    // Пароль преподавателя меняет и глобальный администратор, и админ
+    // деканата (в своём деканате — строки вне его отфильтрованы выше по
+    // правам выборки). Пароль администратора деканата (DEAN_ADMIN) меняет
+    // только глобальный администратор. Пароль глобального администратора
+    // этой точкой не меняется: админ сбрасывает его скриптом
+    // (scripts/create_user.py --reset), чтобы не запереть единственный
+    // административный вход ошибочным значением.
+    const allowed =
+      target.role === "TEACHER" || (target.role === "DEAN_ADMIN" && session.role === "ADMIN");
+    if (!allowed) {
       return NextResponse.json(
-        { errors: [{ message: "Смена пароля доступна только для преподавателей" }] },
+        {
+          errors: [
+            {
+              message:
+                target.role === "ADMIN"
+                  ? "Пароль глобального администратора меняется скриптом scripts/create_user.py --reset"
+                  : "Пароль администратора деканата меняет только глобальный администратор",
+            },
+          ],
+        },
         { status: 403 },
       );
     }

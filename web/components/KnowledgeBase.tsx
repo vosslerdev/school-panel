@@ -226,7 +226,7 @@ export function KnowledgeBase({ role }: { role: string }) {
     const q = search.trim().toLowerCase();
     return ENTRIES.filter(
       (e) =>
-        (!e.adminOnly || role === "ADMIN") &&
+        (!e.adminOnly || role === "ADMIN" || role === "DEAN_ADMIN") &&
         (category === "Все" || e.category === category) &&
         (!q || e.title.toLowerCase().includes(q) || e.body.toLowerCase().includes(q)),
     );

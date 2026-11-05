@@ -4,9 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarPlus, Trash2 } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -23,7 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import type { Option } from "@/lib/entities";
+import { TeacherSelect } from "@/components/TeacherSelect";
 import type { PlannedClass } from "@/lib/planning-shared";
 
 /** Страница «Планирование»: заметки преподавателя о парах, которые нужно
@@ -39,7 +37,6 @@ export function PlanningPanel({
   canSwitchTeacher: boolean;
 }) {
   const [current, setCurrent] = useState(teacherId);
-  const [teachers, setTeachers] = useState<Option[]>([]);
   const [subjects, setSubjects] = useState<{ id: number; label: string }[]>([]);
   const [items, setItems] = useState<PlannedClass[] | null>(null);
   const [saving, setSaving] = useState(false);
@@ -61,20 +58,6 @@ export function PlanningPanel({
       if (r.data) setPairTeachers(r.data.items);
     });
   }, []);
-
-  // Список преподавателей администратору — как в кабинете.
-  useEffect(() => {
-    if (!canSwitchTeacher) return;
-    void fetch("/api/entities/teacher", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "options", ref: "teacher" }),
-    })
-      .then((r) => r.json())
-      .then((r: ApiResponse<{ items: Option[] }>) => {
-        if (r.data) setTeachers(r.data.items);
-      });
-  }, [canSwitchTeacher]);
 
   const load = useCallback(async (id: number) => {
     const res = await tapi<{ items: PlannedClass[] }>({ action: "plan_list", teacher_id: id });
@@ -152,145 +135,87 @@ export function PlanningPanel({
   const activeHours = minutesBetween(form.time_start, form.time_end);
 
   return (
-    <div className="grid gap-5">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight">Планирование</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Выберите предмет и группу, укажите день и аудиторию — пара сразу появится
-            в календаре. Отметки посещаемости ставятся там же.
-          </p>
-        </div>
-        {canSwitchTeacher && teachers.length > 0 && (
-          <Select
-            value={String(current)}
-            onValueChange={(value) => setCurrent(Number(value))}
-          >
-            <SelectTrigger className="w-full sm:w-64" aria-label="Преподаватель">
-              <SelectValue placeholder="— выберите преподавателя —" />
-            </SelectTrigger>
-            <SelectContent>
-              {teachers.map((t) => (
-                <SelectItem key={t.id} value={String(t.id)}>
-                  {t.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-      </header>
+    <div className="grid gap-4">
+      {canSwitchTeacher && (
+        <TeacherSelect value={current} onChange={setCurrent} label="Преподаватель плана" />
+      )}
 
-      <Card>
-        <CardContent className="grid gap-4 p-5">
-          {/* Форма как диалог: «что и для кого» → «когда и где» → сводка обычным языком.
-              Ряды на flex-wrap: на любой ширине поля переносятся на новую строку,
-              а не налезают друг на друга, как в прежней 7-колоночной сетке. */}
-          <div className="grid gap-4">
-            <div className="flex items-center gap-2">
-            <span className="flex size-5 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
-              1
-            </span>
-            <span className="text-sm font-medium">Что и для кого</span>
-          </div>
-          <div
-            className={`grid gap-3 min-[420px]:grid-cols-2 ${
-              canSwitchTeacher
-                ? "lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.6fr)_minmax(0,1fr)]"
-                : "lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"
-            }`}
-          >
-            {canSwitchTeacher && teachers.length > 0 && (
-              <div className="grid gap-1.5">
-                <Label htmlFor="plan-owner">Преподаватель плана</Label>
-                <Select value={String(current)} onValueChange={(value) => setCurrent(Number(value))}>
-                  <SelectTrigger id="plan-owner" className="w-full rounded-full">
-                    <SelectValue placeholder="— выберите преподавателя —" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {teachers.map((t) => (
+      <section className="dash-card">
+        {/* Форма как диалог: «что и для кого» → «когда и где» → сводка обычным языком.
+            Ряды на flex-wrap: на любой ширине поля переносятся на новую строку,
+            а не налезают друг на друга, как в прежней 7-колоночной сетке. */}
+        <div className="grid gap-4">
+          <p className="dash-kicker">Что и для кого</p>
+          <div className="grid gap-3 min-[420px]:grid-cols-2 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+            <div className="grid gap-1.5">
+              <Label className="dash-kicker" htmlFor="plan-subject">Предмет и группа</Label>
+              <Select
+                value={form.discipline_id}
+                onValueChange={(value) => setForm((f) => ({ ...f, discipline_id: value }))}
+              >
+                <SelectTrigger id="plan-subject" className="w-full">
+                  <SelectValue placeholder="— выберите пару «предмет · группа» —" />
+                </SelectTrigger>
+                <SelectContent>
+                  {subjects.map((s) => (
+                    <SelectItem key={s.id} value={String(s.id)}>
+                      {s.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1.5">
+              <Label className="dash-kicker" htmlFor="plan-teacher">Преподаватель пары</Label>
+              <Select
+                value={form.teacher_id || String(current)}
+                onValueChange={(v) => setForm((f) => ({ ...f, teacher_id: v === String(current) ? "" : v }))}
+              >
+                <SelectTrigger id="plan-teacher" className="w-full">
+                  <SelectValue placeholder={pairTeachers.length ? "— выберите —" : "нет преподавателей"} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={String(current)}>
+                    {pairTeachers.find((t) => String(t.id) === String(current))?.name ?? `Преподаватель #${current}`}
+                  </SelectItem>
+                  {pairTeachers
+                    .filter((t) => String(t.id) !== String(current))
+                    .map((t) => (
                       <SelectItem key={t.id} value={String(t.id)}>
-                        {t.label}
+                        {t.name}
                       </SelectItem>
                     ))}
-                  </SelectContent>
-                </Select>
+                </SelectContent>
+              </Select>
+            </div>
+            {form.teacher_id && form.teacher_id !== String(current) && (
+              <div className="col-span-full grid gap-1.5">
+                <Label className="dash-kicker" htmlFor="plan-reason">
+                  Причина замены <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="plan-reason"
+                  value={form.substitution_reason}
+                  maxLength={200}
+                  placeholder="болезнь, отпуск и т.п. — обязательно"
+                  onChange={(e) => setForm((f) => ({ ...f, substitution_reason: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && form.discipline_id && form.substitution_reason.trim()) void submit();
+                  }}
+                />
               </div>
             )}
-              <div className="grid gap-1.5">
-                <Label htmlFor="plan-subject">Предмет и группа</Label>
-                <Select
-                  value={form.discipline_id}
-                  onValueChange={(value) => setForm((f) => ({ ...f, discipline_id: value }))}
-                >
-                  <SelectTrigger id="plan-subject" className="w-full rounded-full">
-                    <SelectValue placeholder="— выберите пару «предмет · группа» —" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {subjects.map((s) => (
-                      <SelectItem key={s.id} value={String(s.id)}>
-                        {s.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="plan-teacher">Преподаватель пары</Label>
-                <Select
-                  value={form.teacher_id || String(current)}
-                  onValueChange={(v) => setForm((f) => ({ ...f, teacher_id: v === String(current) ? "" : v }))}
-                >
-                  <SelectTrigger id="plan-teacher" className="w-full rounded-full">
-                    <SelectValue placeholder={pairTeachers.length ? "— выберите —" : "нет преподавателей"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={String(current)}>
-                      {pairTeachers.find((t) => String(t.id) === String(current))?.name ?? `Преподаватель #${current}`}
-                    </SelectItem>
-                    {pairTeachers
-                      .filter((t) => String(t.id) !== String(current))
-                      .map((t) => (
-                        <SelectItem key={t.id} value={String(t.id)}>
-                          {t.name}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {form.teacher_id && form.teacher_id !== String(current) && (
-                <div className="col-span-full grid gap-1.5">
-                  <Label htmlFor="plan-reason">
-                    Причина замены <span className="text-destructive">*</span>
-                  </Label>
-                  <Input
-                    id="plan-reason"
-                    value={form.substitution_reason}
-                    maxLength={200}
-                    placeholder="болезнь, отпуск и т.п. — обязательно"
-                    onChange={(e) => setForm((f) => ({ ...f, substitution_reason: e.target.value }))}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && form.discipline_id && form.substitution_reason.trim()) void submit();
-                    }}
-                    className="rounded-full"
-                  />
-                </div>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-            <span className="flex size-5 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
-              2
-            </span>
-            <span className="text-sm font-medium">Когда и где</span>
           </div>
+          <p className="dash-kicker">Когда и где</p>
           <div className="flex flex-wrap items-end gap-3">
             <div className="grid w-full gap-1.5 min-[420px]:w-44">
-              <Label htmlFor="plan-date">Дата</Label>
+              <Label className="dash-kicker" htmlFor="plan-date">Дата</Label>
               <div className="flex gap-1.5">
                 <Button
                   type="button"
                   size="sm"
                   variant={form.date === todayIso ? "secondary" : "outline"}
-                  className="h-8 flex-1 rounded-full px-3"
+                  className="h-8 flex-1 px-3"
                   aria-pressed={form.date === todayIso}
                   onClick={() => setForm((f) => ({ ...f, date: todayIso }))}
                 >
@@ -300,7 +225,7 @@ export function PlanningPanel({
                   type="button"
                   size="sm"
                   variant={form.date === tomorrowIso ? "secondary" : "outline"}
-                  className="h-8 flex-1 rounded-full px-3"
+                  className="h-8 flex-1 px-3"
                   aria-pressed={form.date === tomorrowIso}
                   onClick={() => setForm((f) => ({ ...f, date: tomorrowIso }))}
                 >
@@ -311,29 +236,26 @@ export function PlanningPanel({
                 id="plan-date"
                 value={form.date}
                 onChange={(date) => setForm((f) => ({ ...f, date }))}
-                className="rounded-full"
               />
             </div>
             <div className="grid w-full gap-1.5 min-[420px]:w-28">
-              <Label htmlFor="plan-start">Начало</Label>
+              <Label className="dash-kicker" htmlFor="plan-start">Начало</Label>
               <TimePicker
                 id="plan-start"
                 value={form.time_start}
                 onChange={(time) => setForm((f) => ({ ...f, time_start: time }))}
-                className="rounded-full"
               />
             </div>
             <div className="grid w-full gap-1.5 min-[420px]:w-28">
-              <Label htmlFor="plan-end">Конец</Label>
+              <Label className="dash-kicker" htmlFor="plan-end">Конец</Label>
               <TimePicker
                 id="plan-end"
                 value={form.time_end}
                 onChange={(time) => setForm((f) => ({ ...f, time_end: time }))}
-                className="rounded-full"
               />
             </div>
             <div className="grid gap-1.5">
-              <span className="text-xs text-muted-foreground">Длительность</span>
+              <span className="dash-kicker">Длительность</span>
               <div className="flex gap-1.5">
                 {lessonHours.map((n) => (
                   <Button
@@ -341,7 +263,7 @@ export function PlanningPanel({
                     type="button"
                     size="sm"
                     variant={activeHours === n * 45 ? "secondary" : "outline"}
-                    className="h-8 rounded-full px-3"
+                    className="h-8 px-3"
                     aria-pressed={activeHours === n * 45}
                     title={`Конец = начало + ${n * 45} минут`}
                     onClick={() => setForm((f) => ({ ...f, time_end: addMinutes(f.time_start, n * 45) }))}
@@ -352,7 +274,7 @@ export function PlanningPanel({
               </div>
             </div>
             <div className="grid w-full gap-1.5 min-[420px]:w-36">
-              <Label htmlFor="plan-room">Аудитория</Label>
+              <Label className="dash-kicker" htmlFor="plan-room">Аудитория</Label>
               <Input
                 id="plan-room"
                 value={form.room}
@@ -362,12 +284,11 @@ export function PlanningPanel({
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && form.discipline_id) void submit();
                 }}
-                className="rounded-full"
               />
             </div>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/60 px-4 py-3">
-            <p className="min-w-0 flex-1 text-sm">
+          <div className="plan-summary">
+            <p>
               {summary ? (
                 <>
                   Готово к добавлению: <span className="font-medium">{summary}</span>
@@ -379,7 +300,7 @@ export function PlanningPanel({
               )}
             </p>
             <Button
-              className="h-9 rounded-full"
+              className="h-9"
               onClick={() => void submit()}
               disabled={
                 saving ||
@@ -395,21 +316,20 @@ export function PlanningPanel({
               Добавить пару
             </Button>
           </div>
-          </div>
           {subjects.length === 0 && (
             <p className="text-sm text-muted-foreground">
               У преподавателя нет предметов — сначала заведите их на странице «Предметы».
             </p>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
       {items === null ? (
-        <Skeleton className="h-64 w-full rounded-2xl" />
+        <Skeleton className="h-64 w-full rounded-xl" />
       ) : days.length === 0 ? (
-        <Empty className="rounded-2xl border border-dashed">
+        <Empty className="rounded-xl border border-dashed">
           <EmptyHeader>
-            <EmptyMedia className="rounded-2xl">
+            <EmptyMedia className="rounded-xl">
               <CalendarPlus className="size-7" />
             </EmptyMedia>
             <EmptyTitle>Пока ничего не запланировано</EmptyTitle>
@@ -421,57 +341,52 @@ export function PlanningPanel({
       ) : (
         <div className="grid gap-3">
           {days.map((day) => (
-            <Card key={day.date} className="py-0">
-              <CardContent className="grid gap-1 p-3">
-                <div className="flex items-baseline gap-2 px-2 pb-1 pt-1">
-                  <span className="text-sm font-medium">{dayLabel(day.date)}</span>
-                  {day.date === todayIso && <Badge>сегодня</Badge>}
-                  {day.date === tomorrowIso && <Badge variant="secondary">завтра</Badge>}
-                  <span className="text-xs text-muted-foreground">
-                    {day.items.length} {plural(day.items.length, "пара", "пары", "пар")}
-                  </span>
-                </div>
-                <ul className="grid">
-                  {day.items.map((c) => (
-                    <li
-                      key={c.id}
-                      className="group grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg px-2 py-1.5 hover:bg-muted/40"
-                    >
-                      <span className="tabular-nums text-sm text-muted-foreground">
-                        {c.time_start}–{c.time_end}
-                      </span>
-                      <span className="truncate text-sm">
-                        <span className="font-medium">{c.discipline.name}</span>
-                        <span className="text-muted-foreground"> · {c.discipline.group.name}</span>
-                      </span>
-                      <span className="flex items-center gap-2">
-                        {c.room !== "" && <Badge variant="secondary">{c.room}</Badge>}
-                        {c.marks > 0 && (
-                          <Badge variant="outline" title="По паре есть отметки посещаемости">
-                            отметки
-                          </Badge>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          disabled={c.marks > 0}
-                          title={
-                            c.marks > 0
-                              ? "По паре есть отметки посещаемости — удалить нельзя"
-                              : "Убрать пару из расписания"
-                          }
-                          aria-label="Убрать пару"
-                          onClick={() => setRemoving(c)}
-                          className="size-8 text-muted-foreground opacity-60 transition-opacity hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
+            <section key={day.date} className="dash-card plan-day">
+              <div className="plan-day__head">
+                <span className="plan-day__title">{dayLabel(day.date)}</span>
+                {day.date === todayIso && <span className="dash-tag dash-tag--green">сегодня</span>}
+                {day.date === tomorrowIso && <span className="dash-tag dash-tag--yellow">завтра</span>}
+                <span className="plan-day__count">
+                  {day.items.length} {plural(day.items.length, "пара", "пары", "пар")}
+                </span>
+              </div>
+              <ul className="grid">
+                {day.items.map((c) => (
+                  <li key={c.id} className="plan-row">
+                    <span className="plan-row__time">
+                      {c.time_start}–{c.time_end}
+                    </span>
+                    <span className="plan-row__name">
+                      <span>{c.discipline.name}</span>
+                      <span className="text-muted-foreground"> · {c.discipline.group.name}</span>
+                    </span>
+                    <span className="flex items-center gap-2">
+                      {c.room !== "" && <span className="dash-tag dash-tag--neutral">{c.room}</span>}
+                      {c.marks > 0 && (
+                        <span className="dash-tag dash-tag--neutral" title="По паре есть отметки посещаемости">
+                          отметки
+                        </span>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={c.marks > 0}
+                        title={
+                          c.marks > 0
+                            ? "По паре есть отметки посещаемости — удалить нельзя"
+                            : "Убрать пару из расписания"
+                        }
+                        aria-label="Убрать пару"
+                        onClick={() => setRemoving(c)}
+                        className="size-8 text-muted-foreground opacity-60 transition-opacity hover:text-destructive focus-visible:opacity-100 hover:[&:not(:disabled)]:opacity-100"
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
         </div>
       )}

@@ -87,12 +87,25 @@ export function PersonAvatar({
   );
 }
 
-/** Кружок с инициалами без фото — для студентов (фото у них нет). */
-export function PersonMonogram({ id, name, className = "size-12 text-sm" }: { id: number; name: string; className?: string }) {
+/** Кружок с инициалами без фото — для студентов (фото у них нет).
+ *  square — вариант для канвы дашбордов: квадрат r10 на приглушённом
+ *  треке вместо цветного градиента (как аватары коллег и профиля). */
+export function PersonMonogram({
+  id,
+  name,
+  className = "size-12 text-sm",
+  square = false,
+}: {
+  id: number;
+  name: string;
+  className?: string;
+  square?: boolean;
+}) {
+  const tone = square
+    ? "rounded-[10px] bg-muted text-muted-foreground"
+    : `rounded-full bg-gradient-to-br ${tintFor(id)}`;
   return (
-    <span
-      className={`grid shrink-0 place-items-center rounded-full bg-gradient-to-br ${tintFor(id)} font-semibold ${className}`}
-    >
+    <span className={`grid shrink-0 place-items-center font-semibold ${tone} ${className}`}>
       {initialsOf(name)}
     </span>
   );

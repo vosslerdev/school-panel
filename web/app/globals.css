@@ -52,6 +52,48 @@
     --radius-4xl: calc(var(--radius) * 2.6);
     --color-shell-fg-muted: var(--shell-fg-muted);
     --color-shell-fg-faint: var(--shell-fg-faint);
+    --text-xxs: 0.625rem;
+    --color-calendar-day-hover-current-week: var(--calendar-day-hover-current-week);
+    --color-calendar-day-hover: var(--calendar-day-hover);
+    --color-calendar-current-week: var(--calendar-current-week);
+    --color-calendar-weekend: var(--calendar-weekend);
+    --color-event-gray-bg: var(--event-gray-bg);
+    --color-event-gray-border: var(--event-gray-border);
+    --color-event-gray: var(--event-gray);
+    --color-event-purple-bg: var(--event-purple-bg);
+    --color-event-purple-border: var(--event-purple-border);
+    --color-event-purple: var(--event-purple);
+    --color-event-blue-bg: var(--event-blue-bg);
+    --color-event-blue-border: var(--event-blue-border);
+    --color-event-blue: var(--event-blue);
+    --color-event-green-bg: var(--event-green-bg);
+    --color-event-green-border: var(--event-green-border);
+    --color-event-green: var(--event-green);
+    --color-event-yellow-bg: var(--event-yellow-bg);
+    --color-event-yellow-border: var(--event-yellow-border);
+    --color-event-yellow: var(--event-yellow);
+    --color-event-orange-bg: var(--event-orange-bg);
+    --color-event-orange-border: var(--event-orange-border);
+    --color-event-orange: var(--event-orange);
+    --color-event-red-bg: var(--event-red-bg);
+    --color-event-red-border: var(--event-red-border);
+    --color-event-red: var(--event-red);
+  @keyframes column-highlight-fade {
+  from {
+    background-color: #602c2b;
+        }
+  to {
+    background-color: transparent;
+        }
+    }
+  @keyframes calendar-loading-slide {
+  from {
+    transform: translateX(-100%);
+        }
+  to {
+    transform: translateX(300%);
+        }
+    }
 }
 
 :root,
@@ -97,6 +139,31 @@
     --toast-morph-ease: cubic-bezier(0.32, 0.72, 0, 1);
     --shell-fg-muted: #333333;
     --shell-fg-faint: #6d6d6d;
+    --event-red: #b23e31;
+    --event-red-border: #ee000e;
+    --event-red-bg: #ffe1d4;
+    --event-orange: #ad4517;
+    --event-orange-border: #fe7132;
+    --event-orange-bg: #ffe3c8;
+    --event-yellow: #855100;
+    --event-yellow-border: #f2b827;
+    --event-yellow-bg: #fff0be;
+    --event-green: #027b27;
+    --event-green-border: #49ca81;
+    --event-green-bg: #deffe3;
+    --event-blue: #006cbf;
+    --event-blue-border: #32a5e5;
+    --event-blue-bg: #e2f9ff;
+    --event-purple: #7733d2;
+    --event-purple-border: #9950ff;
+    --event-purple-bg: #feecff;
+    --event-gray: #5f6061;
+    --event-gray-border: #b3b4b4;
+    --event-gray-bg: #f6f4f3;
+    --calendar-weekend: #fcfcfc;
+    --calendar-current-week: #edece9;
+    --calendar-day-hover: #eeece8;
+    --calendar-day-hover-current-week: #e2e1dc;
 }
 
 .dark {
@@ -137,6 +204,31 @@
     --info: oklch(0.704 0.15 255);
     --shell-fg-muted: #d4d4d4;
     --shell-fg-faint: #8e8e8e;
+    --event-red: #d85140;
+    --event-red-border: #d85140;
+    --event-red-bg: #6c2920;
+    --event-orange: #e07040;
+    --event-orange-border: #e07040;
+    --event-orange-bg: #5f3524;
+    --event-yellow: #d4a83a;
+    --event-yellow-border: #d4a83a;
+    --event-yellow-bg: #4e3f1b;
+    --event-green: #52b577;
+    --event-green-border: #52b577;
+    --event-green-bg: #2d4935;
+    --event-blue: #4895c8;
+    --event-blue-border: #4895c8;
+    --event-blue-bg: #2f4656;
+    --event-purple: #8a5ad6;
+    --event-purple-border: #8a5ad6;
+    --event-purple-bg: #483a63;
+    --event-gray: #a0a0a0;
+    --event-gray-border: #a0a0a0;
+    --event-gray-bg: #424242;
+    --calendar-weekend: #181818;
+    --calendar-current-week: #2e2e2e;
+    --calendar-day-hover: #2e2e2e;
+    --calendar-day-hover-current-week: #3d3d3d;
 }
 
 @layer base {
@@ -148,6 +240,9 @@
     }
   html {
     @apply font-sans;
+    }
+  [data-event-id], [data-event-id] * {
+    cursor: var(--cursor, default);
     }
 }
 /* Календарь Schedule-X: подгонка дефолтной темы под тему shadcn */
@@ -235,6 +330,15 @@
 @media (prefers-reduced-motion: reduce) {
   .sound-slash, .sound-wave, .sound-speaker {
     transition: none;
+    }
+  .column-highlight {
+    animation: none;
+    background-color: #602c2b;
+    }
+  .calendar-loading-bar {
+    width: 100%;
+    opacity: 0.5;
+    animation: none;
     }
 }
 /* Печать: на бумагу попадает только содержимое области `print-area`.
@@ -467,11 +571,12 @@ input[data-typing-input]:autofill {
 
 /*
  * Premium Utilitarian Minimalism — дашборды «Обзор» и «Рабочее пространство».
- * Тёплый монохром, редакционный сериф Newsreader в заголовках, моношрифт
- * метаданных, карточки 1px #EAEAEA / r12 со щедрым внутренним пространством.
- * Цвет — дефицитный ресурс: только приглушённые пастели для семантики.
- * Механика равных виджетов (grid-auto-rows: 1fr и внутренние тяги) из 1.84.0
- * сохранена — меняется только кожа.
+ * Тёплый монохром, одна гарнитура Manrope на всю канву (алиасы ниже гасят
+ * сериф и моно, включая schedule-x и ovio-реестр), иерархия строится кеглем,
+ * весом, регистром и трекингом. Карточки 1px #EAEAEA / r12 со щедрым
+ * внутренним пространством. Цвет — дефицитный ресурс: только приглушённые
+ * пастели для семантики. Механика равных виджетов (grid-auto-rows: 1fr и
+ * внутренние тяги) из 1.84.0 сохранена — меняется только кожа.
  */
 .dash {
     --bone: #fbfbfa;
@@ -486,6 +591,13 @@ input[data-typing-input]:autofill {
     --pale-yellow-fg: #956400;
     --pale-green-bg: #edf3ec;
     --pale-green-fg: #346538;
+
+    /* Одна гарнитура канвы — Manrope: сериф и моно алиасятся в санс, чтобы
+       не смешивать три голоса. Гасит и сторонние ссылки (schedule-x,
+       ovio-реестр, timeline). Иерархия — кеглем, весом, регистром,
+       трекингом. */
+    --font-serif: var(--font-sans);
+    --font-mono: var(--font-sans);
 
     display: flex;
     min-height: 0;
@@ -548,7 +660,7 @@ input[data-typing-input]:autofill {
     --ovio-on-accent: #ffffff;
     --ovio-radius: 12px;
     --ovio-font: var(--font-sans);
-    --ovio-mono: var(--font-mono);
+    --ovio-mono: var(--font-sans);
 }
 
 .dark .dash [data-ovio-world="minimal"] {
@@ -557,7 +669,7 @@ input[data-typing-input]:autofill {
     --ovio-on-accent: oklch(0.145 0 0);
 }
 
-/* ---- Шапка: серифный заголовок, моноширинная служебная строка,
+/* ---- Шапка: крупный заголовок, служебная строка капителью,
    одна волосяная линейка снизу. ---- */
 .dash-header {
     display: flex;
@@ -572,19 +684,18 @@ input[data-typing-input]:autofill {
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 0.5rem 1.5rem;
-    font-family: var(--font-mono);
     font-size: 11px;
+    font-weight: 500;
     letter-spacing: 0.05em;
     text-transform: uppercase;
     color: var(--dash-muted);
 }
 
-/* Приветствие по времени суток — курсивный сериф над заголовком. */
+/* Приветствие по времени суток — тихая строка над заголовком. */
 .dash-header__greet {
     margin: 0 0 0.375rem;
-    font-family: var(--font-serif);
-    font-style: italic;
-    font-size: 1.25rem;
+    font-size: 1rem;
+    font-weight: 500;
     letter-spacing: -0.01em;
     color: var(--dash-muted);
 }
@@ -599,9 +710,8 @@ input[data-typing-input]:autofill {
 
 .dash-header__title {
     margin: 0;
-    font-family: var(--font-serif);
     font-size: clamp(2.5rem, 5vw, 3.75rem);
-    font-weight: 500;
+    font-weight: 700;
     letter-spacing: -0.03em;
     line-height: 1.1;
 }
@@ -627,15 +737,15 @@ input[data-typing-input]:autofill {
     color: var(--pale-yellow-fg);
     border-radius: 9999px;
     padding: 0.25rem 0.75rem;
-    font-family: var(--font-mono);
     font-size: 11px;
+    font-weight: 500;
     letter-spacing: 0.05em;
     text-transform: uppercase;
 }
 
 .dash-header time {
-    font-family: var(--font-mono);
     font-size: 11px;
+    font-weight: 500;
     letter-spacing: 0.05em;
     text-transform: uppercase;
     color: var(--dash-muted);
@@ -682,8 +792,8 @@ input[data-typing-input]:autofill {
 .dash .ovio-widget [class*="text-[56px]"],
 .dash .ovio-widget [class*="clamp(34px"] {
     font-size: clamp(1.75rem, 2vw, 2.75rem);
-    font-weight: 700;
-    letter-spacing: -0.03em;
+    font-weight: 800;
+    letter-spacing: -0.02em;
 }
 
 /* Внутренние блоки тянутся: графики забирают свободную высоту,
@@ -767,8 +877,8 @@ input[data-typing-input]:autofill {
     gap: 0.75rem;
     padding-bottom: 0.75rem;
     border-bottom: 1px solid var(--dash-hair);
-    font-family: var(--font-mono);
     font-size: 11px;
+    font-weight: 500;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--dash-muted);
@@ -794,6 +904,415 @@ input[data-typing-input]:autofill {
     flex: 1;
     min-height: 0;
     max-height: none;
+}
+
+/* ---- Профиль: визитка слева (как вас видят), вход справа (как вы
+   входите). Тот же хром — hairline и r12; подписи полей — микро-надзаголовки,
+   как служебные строки дашборда. ---- */
+.dash .pf-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+.dash .pf-card {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    border: 1px solid var(--dash-hair);
+    border-radius: 12px;
+    background: var(--dash-card);
+    padding: 1.5rem;
+    animation: pf-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+/* Правая карточка входит второй — лёгкий каскад, а не залп. */
+.dash .pf-card--aside {
+    animation-delay: 80ms;
+}
+
+@keyframes pf-rise {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dash .pf-card,
+    .dash .coll-card,
+    .dash .coll-row {
+        animation: none;
+    }
+}
+
+.dash .pf-head {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    padding-bottom: 0.875rem;
+    border-bottom: 1px solid var(--dash-hair);
+}
+
+.dash .pf-head__row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.dash .pf-head__title {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--dash-muted);
+}
+
+.dash .pf-head__sub {
+    margin: 0;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    color: var(--dash-muted);
+}
+
+/* Несохранённые правки — тихая метка, а не крик. */
+.dash .pf-dirty {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--pale-yellow-fg);
+}
+
+.dash .pf-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+
+.dash .pf-field {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.dash .pf-fields .pf-field--full {
+    grid-column: 1 / -1;
+}
+
+.dash .pf-label {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--dash-muted);
+}
+
+.dash .pf-note {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--dash-muted);
+}
+
+/* Аватар: квадрат r12, при наведении — затемнение «Сменить». */
+.dash .pf-identity {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+    align-items: flex-start;
+}
+
+.dash .pf-identity__photo {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.dash .pf-avatar {
+    position: relative;
+    display: block;
+    width: 6rem;
+    height: 6rem;
+    flex-shrink: 0;
+    overflow: hidden;
+    padding: 0;
+    border: 1px solid var(--dash-hair);
+    border-radius: 12px;
+    background: var(--dash-track);
+    cursor: pointer;
+}
+
+.dash .pf-avatar__img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.dash .pf-avatar__blank {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: var(--dash-muted);
+}
+
+.dash .pf-avatar__overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    background: rgb(17 17 17 / 45%);
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.dash .pf-avatar:hover .pf-avatar__overlay,
+.dash .pf-avatar:focus-visible .pf-avatar__overlay {
+    opacity: 1;
+}
+
+.dash .pf-unphoto {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 0.75rem;
+    color: var(--dash-muted);
+    cursor: pointer;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+}
+
+.dash .pf-unphoto:hover {
+    color: var(--pale-red-fg);
+}
+
+.dash .pf-identity__name {
+    display: flex;
+    min-width: 14rem;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+/* Почта: поле и действие в одну строку. */
+.dash .pf-inline {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.dash .pf-divider {
+    border-top: 1px solid var(--dash-hair);
+}
+
+.dash .pf-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: auto;
+}
+
+.dash .pf-foot__note {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--dash-muted);
+}
+
+@media (min-width: 640px) {
+    .dash .pf-fields--pair {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 1024px) {
+    .dash .pf-grid {
+        grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr);
+    }
+}
+
+/* ---- Календарь расписания: Schedule-X переводится на тёплую палитру
+   переменными темы — сам компонент не меняется, меняется среда. ---- */
+.dash .sx__calendar-wrapper {
+    --sx-color-primary: var(--dash-ink);
+    --sx-color-on-primary: #ffffff;
+    --sx-color-primary-container: var(--dash-track);
+    --sx-color-on-primary-container: var(--dash-ink);
+    --sx-color-secondary: var(--dash-muted);
+    --sx-color-on-secondary: #ffffff;
+    --sx-color-secondary-container: var(--dash-track);
+    --sx-color-on-secondary-container: var(--dash-ink);
+    --sx-color-tertiary: var(--dash-muted);
+    --sx-color-on-tertiary: #ffffff;
+    --sx-color-tertiary-container: var(--dash-track);
+    --sx-color-on-tertiary-container: var(--dash-ink);
+    --sx-color-surface: var(--dash-card);
+    --sx-color-surface-dim: var(--dash-track);
+    --sx-color-surface-bright: var(--dash-card);
+    --sx-color-on-surface: var(--dash-ink);
+    --sx-color-surface-container: var(--dash-track);
+    --sx-color-surface-container-low: var(--bone);
+    --sx-color-surface-container-high: var(--dash-track);
+    --sx-color-background: var(--dash-card);
+    --sx-color-on-background: var(--dash-ink);
+    --sx-color-outline: var(--dash-muted);
+    --sx-color-outline-variant: var(--dash-hair);
+    --sx-color-shadow: var(--dash-ink);
+    --sx-color-surface-tint: var(--dash-ink);
+    --sx-color-neutral: var(--dash-muted);
+    --sx-color-neutral-variant: var(--dash-muted);
+    --sx-internal-color-gray-ripple-background: var(--dash-track);
+    --sx-internal-color-light-gray: var(--dash-track);
+    --sx-internal-color-text: var(--dash-ink);
+    --sx-border: 1px solid var(--dash-hair);
+    --sx-box-shadow-level3: 0 2px 8px rgb(0 0 0 / 4%);
+}
+
+/* В тёмной теме чернильные заливки становятся светлыми — текст на них тёмным. */
+.dark .dash .sx__calendar-wrapper {
+    --sx-color-on-primary: oklch(0.145 0 0);
+    --sx-color-on-secondary: oklch(0.145 0 0);
+    --sx-color-on-tertiary: oklch(0.145 0 0);
+}
+
+/* Заголовок диапазона — в тон шапке страницы (шрифт приходится
+   переопределять явно: schedule-x задаёт свой font-family). */
+.dash .sx__range-heading {
+    max-width: none;
+    font-family: var(--font-sans);
+    font-size: 1.375rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+/* Служебные строки сетки и тулбар — микро-надзаголовки. */
+.dash .sx__week-grid__day-name,
+.dash .sx__week-grid__hour-text,
+.dash .sx__view-selection,
+.dash .sx__today-button {
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+/* Линия «сейчас» — бледный красный вместо сигнального. */
+.dash .sx__current-time-indicator,
+.dash .sx__current-time-indicator::before {
+    background-color: var(--pale-red-fg);
+}
+
+.dash .sx__current-time-indicator-full-week {
+    background-color: rgb(159 47 45 / 38%);
+}
+
+/* «Сегодня» — чернильный квадрат, а не круг. */
+.dash .sx__week-grid__date--is-today .sx__week-grid__date-number {
+    border-radius: 6px;
+}
+
+/* Тулбар календаря отделён от сетки волосяной линейкой. */
+.dash .sx__calendar-header {
+    border-bottom: 1px solid var(--dash-hair);
+}
+
+/* Тулбар выбора преподавателя (админ) над карточкой. */
+.dash .cal-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    align-items: flex-end;
+}
+
+.dash .cal-toolbar .pf-field {
+    min-width: 16rem;
+}
+
+/* Компактный список пар (телефон): дни — микро-надзаголовки,
+   пары — волосяные строки вместо коробочек. */
+.dash .cal-day + .cal-day {
+    margin-top: 1rem;
+}
+
+.dash .cal-day__title {
+    margin: 0 0 0.25rem;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--dash-muted);
+}
+
+.dash .cal-row {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.875rem;
+    padding: 0.625rem 0.25rem;
+    border: 0;
+    border-bottom: 1px solid var(--dash-hair);
+    background: none;
+    text-align: left;
+    cursor: pointer;
+}
+
+.dash .cal-row:last-child {
+    border-bottom: 0;
+}
+
+.dash .cal-row:hover {
+    background: var(--dash-track);
+}
+
+.dash .cal-row__time {
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    color: var(--dash-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.dash .cal-row__name {
+    min-width: 0;
+    flex: 1;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--dash-ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dash .cal-row__name span {
+    font-weight: 400;
+    color: var(--dash-muted);
+}
+
+.dash .cal-row__room {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--dash-muted);
 }
 
 @media (min-width: 768px) {
@@ -837,4 +1356,1090 @@ input[data-typing-input]:autofill {
     .dash .dashboard-widgets {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+}
+
+.dash.abs-page {
+    position: relative;
+    isolation: isolate;
+    background-image: radial-gradient(circle at 100% 0%, rgb(149 100 0 / 3.5%), transparent 34%);
+}
+
+.abs-layout {
+    display: flex;
+    width: 100%;
+    max-width: 88rem;
+    margin: 0 auto;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.abs-teacher {
+    max-width: 28rem;
+}
+
+.abs-filter,
+.abs-panel {
+    border: 1px solid var(--dash-hair);
+    border-radius: 12px;
+    background: var(--dash-card);
+    padding: clamp(1.25rem, 2.5vw, 2rem);
+}
+
+.abs-filter {
+    display: grid;
+    gap: 0.625rem;
+}
+
+.abs-field {
+    display: grid;
+    min-width: 0;
+    gap: 0.5rem;
+}
+
+.abs-label,
+.abs-kicker {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--dash-muted);
+}
+
+.abs-select {
+    width: 100%;
+    min-height: 44px;
+    border: 1px solid var(--dash-hair);
+    border-radius: 6px;
+    background: var(--dash-card);
+    padding: 0.625rem 0.75rem;
+    font: inherit;
+    font-size: 0.875rem;
+    color: var(--dash-ink);
+}
+
+.abs-select:focus-visible,
+.abs-button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+}
+
+.abs-select:disabled,
+.abs-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+.abs-filter__hint,
+.abs-panel__head p,
+.abs-student__main p {
+    margin: 0;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    color: var(--dash-muted);
+}
+
+.abs-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+.abs-panel {
+    min-width: 0;
+}
+
+.abs-panel__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    border-bottom: 1px solid var(--dash-hair);
+    padding-bottom: 1.25rem;
+}
+
+.abs-panel__head h2 {
+    margin: 0.375rem 0;
+    font-size: 1.75rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+}
+
+.abs-tag {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 9999px;
+    padding: 0.25rem 0.625rem;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.abs-tag--neutral {
+    background: var(--dash-track);
+    color: var(--dash-muted);
+}
+
+.abs-tag--red {
+    background: var(--pale-red-bg);
+    color: var(--pale-red-fg);
+}
+
+.abs-empty {
+    margin: 0;
+    padding: 2rem 0;
+    font-size: 0.875rem;
+    line-height: 1.6;
+    color: var(--dash-muted);
+}
+
+.abs-students {
+    display: grid;
+}
+
+.abs-student {
+    border-bottom: 1px solid var(--dash-hair);
+    padding: 1rem 0;
+}
+
+.abs-student:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+.abs-student__main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.875rem 1rem;
+}
+
+.abs-student__main h3 {
+    margin: 0 0 0.25rem;
+    font-size: 0.9375rem;
+    font-weight: 500;
+}
+
+.abs-student__main p.is-present {
+    color: var(--pale-green-fg);
+}
+
+.abs-student__main p.is-absent {
+    color: var(--pale-red-fg);
+}
+
+.abs-student__actions,
+.abs-actions,
+.abs-late > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.abs-button {
+    min-height: 40px;
+    border: 1px solid var(--dash-hair);
+    border-radius: 6px;
+    background: var(--dash-card);
+    padding: 0.5rem 0.75rem;
+    font: inherit;
+    font-size: 0.8125rem;
+    color: var(--dash-ink);
+    cursor: pointer;
+    transition: background-color 200ms ease, color 200ms ease, transform 200ms ease;
+}
+
+.abs-button:hover:not(:disabled) {
+    background: var(--dash-track);
+}
+
+.abs-button:active:not(:disabled) {
+    transform: scale(0.98);
+}
+
+.abs-button--primary {
+    border-color: #111111;
+    background: #111111;
+    color: #ffffff;
+}
+
+.abs-button--primary:hover:not(:disabled) {
+    background: #333333;
+}
+
+.abs-button--late {
+    border-color: transparent;
+    background: var(--pale-yellow-bg);
+    color: var(--pale-yellow-fg);
+}
+
+.abs-button--absent {
+    border-color: transparent;
+    background: var(--pale-red-bg);
+    color: var(--pale-red-fg);
+}
+
+.abs-late {
+    display: grid;
+    gap: 0.625rem;
+    margin-top: 0.875rem;
+    border-left: 2px solid var(--pale-yellow-bg);
+    padding-left: 0.875rem;
+}
+
+.abs-late > span {
+    font-size: 11px;
+    color: var(--dash-muted);
+}
+
+.abs-summary__head {
+    align-items: flex-end;
+}
+
+.abs-summary__filter {
+    max-width: 18rem;
+    margin: 1.25rem 0;
+}
+
+.abs-table-wrap {
+    overflow-x: auto;
+}
+
+.abs-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+    text-align: left;
+}
+
+.abs-table th {
+    border-bottom: 1px solid var(--dash-hair);
+    padding: 0.75rem 0.5rem;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--dash-muted);
+}
+
+.abs-table th:last-child,
+.abs-table td:last-child {
+    text-align: right;
+}
+
+.abs-table td {
+    border-bottom: 1px solid var(--dash-hair);
+    padding: 0.875rem 0.5rem;
+    line-height: 1.5;
+    vertical-align: top;
+}
+
+.abs-total {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin: 0;
+    padding-top: 1rem;
+    font-size: 0.875rem;
+    color: var(--dash-muted);
+}
+
+.abs-total strong {
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--dash-ink);
+}
+
+.abs-reveal {
+    opacity: 0;
+    transform: translateY(12px);
+    transition: opacity 600ms cubic-bezier(0.16, 1, 0.3, 1), transform 600ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.abs-reveal.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+@media (min-width: 1200px) {
+    .abs-columns {
+        grid-template-columns: minmax(0, 1.35fr) minmax(22rem, 1fr);
+    }
+}
+
+@media (max-width: 640px) {
+    .dash.abs-page {
+        padding: 1rem;
+    }
+
+    .abs-filter,
+    .abs-panel {
+        padding: 1.25rem;
+    }
+
+    .abs-student__actions,
+    .abs-student__actions .abs-button {
+        width: 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .abs-reveal,
+    .abs-reveal.is-visible,
+    .abs-button {
+        opacity: 1;
+        transform: none;
+        transition: none;
+    }
+}
+
+/* ---- Коллеги: справочник людей в том же хроме — hairline и r12.
+   Аватар квадратный, контакты — пилюли, роль — пастельная метка,
+   подарок — тихий пастельный блок. ---- */
+.dash .coll-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    align-items: center;
+    justify-content: space-between;
+}
+
+/* Переключатель вида: два тихих квадрата в волосяной рамке. */
+.dash .coll-toggle {
+    display: flex;
+    gap: 2px;
+    border: 1px solid var(--dash-hair);
+    border-radius: 8px;
+    padding: 2px;
+    background: var(--dash-card);
+}
+
+.dash .coll-toggle button {
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--dash-muted);
+    cursor: pointer;
+    transition:
+        background 0.15s ease,
+        color 0.15s ease;
+}
+
+.dash .coll-toggle button:hover {
+    background: var(--dash-track);
+    color: var(--dash-ink);
+}
+
+.dash .coll-toggle button[aria-pressed="true"] {
+    background: var(--dash-ink);
+    color: #ffffff;
+}
+
+.dash .coll-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+
+.dash .coll-card {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    border: 1px solid var(--dash-hair);
+    border-radius: 12px;
+    background: var(--dash-card);
+    padding: 1.25rem;
+    cursor: pointer;
+    animation: pf-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    transition:
+        box-shadow 0.2s ease,
+        border-color 0.2s ease;
+}
+
+.dash .coll-card:hover {
+    box-shadow: 0 2px 8px rgb(0 0 0 / 4%);
+}
+
+.dash .coll-card__top {
+    display: flex;
+    gap: 1rem;
+    align-items: flex-start;
+}
+
+.dash .coll-card__head {
+    min-width: 0;
+    flex: 1;
+}
+
+.dash .coll-card__name-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.dash .coll-card__name {
+    margin: 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+}
+
+.dash .coll-card__pos {
+    margin: 0.125rem 0 0;
+    font-size: 0.8125rem;
+    color: var(--dash-muted);
+}
+
+.dash .coll-card__deg {
+    margin: 0.25rem 0 0;
+    font-size: 11px;
+    color: var(--dash-muted);
+}
+
+/* Роль администратора — пастельная метка, а не плотная плашка. */
+.dash .coll-pill {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    border-radius: 9999px;
+    background: var(--pale-yellow-bg);
+    color: var(--pale-yellow-fg);
+    padding: 0.125rem 0.5rem;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+/* Аватар: квадрат с волосяной рамкой — как в профиле. */
+.dash .coll-avatar {
+    position: relative;
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    overflow: hidden;
+    border: 1px solid var(--dash-hair);
+    border-radius: 10px;
+    background: var(--dash-track);
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--dash-muted);
+}
+
+.dash .coll-avatar img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.dash .coll-avatar--sm {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 8px;
+    font-size: 0.75rem;
+}
+
+.dash .coll-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.dash .coll-chip {
+    display: inline-flex;
+    max-width: 100%;
+    align-items: center;
+    gap: 0.375rem;
+    border: 1px solid var(--dash-hair);
+    border-radius: 6px;
+    background: none;
+    padding: 0.25rem 0.5rem;
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    color: var(--dash-muted);
+    text-decoration: none;
+    font-variant-numeric: tabular-nums;
+    transition:
+        color 0.15s ease,
+        border-color 0.15s ease;
+}
+
+.dash a.coll-chip {
+    cursor: pointer;
+}
+
+.dash a.coll-chip:hover {
+    color: var(--dash-ink);
+    border-color: var(--dash-muted);
+}
+
+/* Пожелания к подаркам — единственный цветной блок карточки. */
+.dash .coll-gifts {
+    display: flex;
+    gap: 0.625rem;
+    border-radius: 8px;
+    background: var(--pale-yellow-bg);
+    color: var(--pale-yellow-fg);
+    padding: 0.625rem 0.75rem;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+}
+
+.dash .coll-gifts__label {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    padding-top: 0.1875rem;
+}
+
+/* «Читать целиком» / «Свернуть» — тихая ссылка. */
+.dash .coll-more {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--dash-muted);
+    cursor: pointer;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+}
+
+.dash .coll-more:hover {
+    color: var(--dash-ink);
+}
+
+/* Плоский вид: волосяные строки, как компактный список календаря. */
+.dash .coll-rows {
+    display: flex;
+    flex-direction: column;
+}
+
+.dash .coll-row {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.75rem 0.25rem;
+    border: 0;
+    border-bottom: 1px solid var(--dash-hair);
+    background: none;
+    text-align: left;
+    cursor: pointer;
+    animation: pf-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.dash .coll-row:last-child {
+    border-bottom: 0;
+}
+
+.dash .coll-row:hover {
+    background: var(--dash-track);
+}
+
+.dash .coll-row__head {
+    min-width: 13rem;
+    flex: 1;
+}
+
+.dash .coll-row__name-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+}
+
+.dash .coll-row__name {
+    font-size: 0.875rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.dash .coll-row__pos {
+    font-size: 0.8125rem;
+    color: var(--dash-muted);
+}
+
+.dash .coll-row__bio {
+    width: 100%;
+    border-top: 1px solid var(--dash-hair);
+    margin-top: 0.25rem;
+    padding-top: 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.6;
+}
+
+.dash .coll-empty {
+    align-items: center;
+    text-align: center;
+    padding-block: 3rem;
+}
+
+@media (min-width: 640px) {
+    .dash .coll-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 1280px) {
+    .dash .coll-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+.dash.coll-page {
+    background-image: radial-gradient(circle at 100% 0%, rgb(31 108 159 / 3%), transparent 32%);
+}
+
+.dash .coll-search {
+    display: flex;
+    width: min(100%, 36rem);
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.dash .coll-search__input {
+    min-width: 12rem;
+    min-height: 40px;
+    flex: 1;
+    border: 1px solid var(--dash-hair);
+    border-radius: 6px;
+    background: var(--dash-card);
+    padding: 0.5rem 0.75rem;
+    font: inherit;
+    font-size: 0.8125rem;
+    color: var(--dash-ink);
+}
+
+.dash .coll-search__input:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+}
+
+.dash .coll-search .abs-button,
+.dash .coll-empty .abs-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+}
+
+.dash .coll-toggle button {
+    width: auto;
+    min-width: 4.5rem;
+    height: 40px;
+    padding: 0 0.75rem;
+    font: inherit;
+    font-size: 0.8125rem;
+}
+/* ---- Общие примитивы канвы: карточка, микро-надзаголовок, шапка
+   карточки, таблица данных и селект. Введены при переводе кабинета
+   (планирование · предметы · студенты · кураторство) на единую типографику;
+   ранние блоки pf-*/abs-*/coll-* сохраняют собственные копии. ---- */
+.dash .dash-card {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    border: 1px solid var(--dash-hair);
+    border-radius: 12px;
+    background: var(--dash-card);
+    padding: 1.25rem;
+}
+
+.dash .dash-kicker {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--dash-muted);
+}
+
+/* Шапка карточки: микро-надзаголовок + подпись слева, действия справа,
+   волосяная линейка снизу — как у карточек профиля и коллег. */
+.dash .dash-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    padding-bottom: 0.875rem;
+    border-bottom: 1px solid var(--dash-hair);
+}
+
+.dash .dash-head__sub {
+    margin: 0.375rem 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    color: var(--dash-muted);
+}
+
+/* Каноническая таблица данных канвы: капительные колонки, волосяные
+   строки, тихая липкая колонка. */
+.dash .dash-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+    text-align: left;
+}
+
+.dash .dash-table th {
+    border-bottom: 1px solid var(--dash-hair);
+    padding: 0.75rem 0.5rem;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--dash-muted);
+}
+
+.dash .dash-table td {
+    border-bottom: 1px solid var(--dash-hair);
+    padding: 0.875rem 0.5rem;
+    line-height: 1.5;
+    vertical-align: top;
+}
+
+.dash .dash-table tr:last-child td {
+    border-bottom: 0;
+}
+
+/* ---- Планирование: сводка формы и список дней. ---- */
+.dash .plan-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    border-radius: 10px;
+    background: var(--dash-track);
+    padding: 0.875rem 1rem;
+}
+
+.dash .plan-summary p {
+    min-width: 0;
+    flex: 1;
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.5;
+}
+
+.dash .plan-day + .plan-day {
+    margin-top: 1rem;
+}
+
+.dash .plan-day__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+    padding: 0 0.25rem;
+}
+
+.dash .plan-day__title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.dash .plan-day__count {
+    font-size: 0.75rem;
+    color: var(--dash-muted);
+}
+
+.dash .plan-row {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.25rem 0.875rem;
+    padding: 0.625rem 0.25rem;
+    border-bottom: 1px solid var(--dash-hair);
+}
+
+.dash .plan-row:last-child {
+    border-bottom: 0;
+}
+
+.dash .plan-row:hover {
+    background: var(--dash-track);
+}
+
+.dash .plan-row__time {
+    font-size: 0.8125rem;
+    letter-spacing: 0.02em;
+    color: var(--dash-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.dash .plan-row__name {
+    min-width: 0;
+    font-size: 0.875rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dash .plan-row__name span {
+    font-weight: 500;
+}
+
+/* Пилюли-метки канвы: аудитория, «отметки», «сегодня», «в архиве» —
+   та же капитель, что у меток abs-tag. */
+.dash .dash-tag {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 9999px;
+    padding: 0.25rem 0.625rem;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.dash .dash-tag--neutral {
+    background: var(--dash-track);
+    color: var(--dash-muted);
+}
+
+.dash .dash-tag--green {
+    background: var(--pale-green-bg);
+    color: var(--pale-green-fg);
+}
+
+.dash .dash-tag--yellow {
+    background: var(--pale-yellow-bg);
+    color: var(--pale-yellow-fg);
+}
+
+@media (max-width: 640px) {
+    .dash .plan-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .dash .plan-row__time {
+        grid-column: 1 / -1;
+    }
+}
+
+/* ---- Студенты: три плитки-итога, карточки и строки списка. ---- */
+.dash .st-stats {
+    display: grid;
+    gap: 1rem;
+}
+
+.dash .st-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    border: 1px solid var(--dash-hair);
+    border-radius: 12px;
+    background: var(--dash-card);
+    padding: 1.25rem;
+}
+
+.dash .st-stat__value {
+    font-size: 2.25rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+}
+
+.dash .st-stat__hint {
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--dash-muted);
+}
+
+@media (min-width: 640px) {
+    .dash .st-stats {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* Карточка студента: та же механика (клик открывает пропуски), но хром
+   канвы — hairline и r12, без градиентных украшений. */
+.dash .st-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+    border: 1px solid var(--dash-hair);
+    border-radius: 12px;
+    background: var(--dash-card);
+    padding: 1.25rem;
+    cursor: pointer;
+    animation: pf-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dash .st-card:hover {
+    border-color: var(--dash-muted);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 4%);
+}
+
+.dash .st-card__num {
+    font-size: 1.75rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.dash .st-card__num--hot {
+    color: var(--pale-red-fg);
+}
+
+.dash .st-card__num--calm {
+    color: var(--dash-muted);
+}
+
+/* Строка списка: волосяная, как строки коллег. */
+.dash .st-line {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.75rem 0.25rem;
+    border-bottom: 1px solid var(--dash-hair);
+    background: none;
+    text-align: left;
+    cursor: pointer;
+    animation: pf-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.dash .st-line:last-child {
+    border-bottom: 0;
+}
+
+.dash .st-line:hover {
+    background: var(--dash-track);
+}
+
+/* Тонкая шкала доли пропусков: трек и бледный красный. */
+.dash .st-bar {
+    width: 10rem;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: var(--dash-track);
+}
+
+.dash .st-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: 9999px;
+    background: var(--pale-red-fg);
+}
+
+/* Фильтры-пилюли: активная — чернильная, остальные — тихие. */
+.dash .st-filter {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--dash-hair);
+    border-radius: 9999px;
+    padding: 0.3125rem 0.875rem;
+    font-size: 0.8125rem;
+    color: var(--dash-muted);
+    cursor: pointer;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.dash .st-filter:hover {
+    color: var(--dash-ink);
+}
+
+.dash .st-filter[aria-pressed="true"],
+.dash .st-filter[aria-current="true"] {
+    border-color: var(--dash-ink);
+    background: var(--dash-ink);
+    color: var(--dash-card);
+}
+
+/* ---- Кураторство: состав группы волосяными строками. ---- */
+.dash .cur-row {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.75rem 0.25rem;
+    border-bottom: 1px solid var(--dash-hair);
+    animation: pf-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.dash .cur-row:last-child {
+    border-bottom: 0;
+}
+
+.dash .cur-row__name {
+    min-width: 10rem;
+    flex: 1;
+}
+
+.dash .cur-row__name > div:first-child {
+    font-size: 0.875rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dash .st-card,
+    .dash .st-line,
+    .dash .cur-row {
+        animation: none;
+    }
+}
+
+/* Поле с надзаголовком и нативный селект — строительные блоки форм
+   на канве (как abs-field/abs-select «Пропусков», но общие). */
+.dash .dash-field {
+    display: grid;
+    min-width: 0;
+    gap: 0.5rem;
+}
+
+.dash .dash-select {
+    width: 100%;
+    min-height: 44px;
+    border: 1px solid var(--dash-hair);
+    border-radius: 6px;
+    background: var(--dash-card);
+    padding: 0.625rem 0.75rem;
+    font: inherit;
+    font-size: 0.875rem;
+    color: var(--dash-ink);
+}
+
+.dash .dash-select:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+}
+
+.dash .dash-select:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
 }

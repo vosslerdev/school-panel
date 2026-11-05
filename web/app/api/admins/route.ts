@@ -10,8 +10,9 @@ import { prepareEmail, validatePassword } from "@/lib/validation";
  * до пяти) или, с `deaneryId`, администратора деканата (ADR-001, роль
  * DEAN_ADMIN — видит только свой деканат, лимит на них не действует).
  * Пароль задаёт тот, кто создаёт, — новый администратор входит им по почте
- * на /login. Сброс пароля учётной записи в веб-клиенте закрыт, его делает
- * `scripts/create_user.py --reset`.
+ * на /login. Потом пароль админа деканата сбрасывает глобальный
+ * администратор на «Профиле» (/api/users/password); пароль глобального
+ * администратора меняет только `scripts/create_user.py --reset`.
  */
 export async function POST(req: Request) {
   const session = await getSession();

@@ -2,9 +2,10 @@ import "server-only";
 
 import { gql, Runner } from "@/lib/graphql";
 
-// Тикеты поддержки: преподаватель пишет их из раздела «Помощь», администратор
+// Тикеты поддержки: пользователь пишет их из раздела «Помощь», администратор
 // отвечает и закрывает в разделе «Алерты». Все операции идут от роли
-// пользователя: TEACHER видит свои строки, ADMIN — все, DEAN_ADMIN — деканат.
+// пользователя: в «Помощи» видны только собственные строки, ADMIN видит все,
+// DEAN_ADMIN в «Алертах» — обращения своего деканата.
 
 const LIMITS = { subject: 200, body: 4000 };
 
@@ -49,11 +50,14 @@ const FIELDS = `
   id subject body status admin_reply created_at updated_at
   user { email teacher { name } }`;
 
-/** Свои тикеты — для преподавателя (страница «Помощь»). */
+/** Собственные тикеты текущего пользователя для страницы «Помощь». */
 export async function getMyTickets(userId: number, run: Runner = gql): Promise<Ticket[]> {
   const data = await must<{ items: TicketRow[] }>(
     await run(
-      `query MyTickets { items: support_ticket(order_by: { created_at: desc }, limit: 50) {${FIELDS}} }`,
+      `query MyTickets($userId: Int!) {
+  items: support_ticket(where: { user_id: { _eq: $userId } }, order_by: { created_at: desc }, limit: 50) {${FIELDS}}
+}`,
+      { userId },
     ),
   );
   return data.items.map(toTicket);
@@ -74,8 +78,8 @@ export async function getAllTickets(status?: TicketStatus | "ALL"): Promise<Tick
   return data.items.map(toTicket);
 }
 
-/** Создание тикета — от роли преподавателя. user_id подставляет сервер из
- *  сессии: без него check-условие права insert (user_id = X-Hasura-User-Id)
+/** Создание собственного тикета. user_id подставляет сервер из сессии:
+ *  без него check-условие права insert (user_id = X-Hasura-User-Id)
  *  не выполняется, а из тела запроса его брать нельзя. */
 export async function createTicket(
   userId: number,

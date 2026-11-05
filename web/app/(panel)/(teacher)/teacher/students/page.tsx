@@ -1,9 +1,34 @@
 import { StudentsTab } from "@/components/TeacherWorkspace";
+import { CurrentDateTime } from "@/components/CurrentDateTime";
 import { requireRole } from "@/lib/require-session";
 
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
   await requireRole(["TEACHER", "ADMIN"]);
-  return <StudentsTab />;
+  return (
+    <div className="dash">
+      <header className="dash-header">
+        <div className="dash-header__meta">
+          <span>Контингент · VSU.BY</span>
+          <span className="no-print">
+            <CurrentDateTime />
+          </span>
+        </div>
+        <div className="dash-header__row">
+          <div>
+            <h1 className="dash-header__title">Студенты</h1>
+            <p className="dash-header__sub">
+              Все академические группы сразу: кто и сколько раз отсутствовал.
+              Отчёт только для просмотра.
+            </p>
+          </div>
+          <div className="dash-header__side">
+            <span className="dash-header__rev">Только чтение</span>
+          </div>
+        </div>
+      </header>
+      <StudentsTab />
+    </div>
+  );
 }

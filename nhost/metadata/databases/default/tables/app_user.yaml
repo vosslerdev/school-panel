@@ -78,6 +78,7 @@ select_permissions:
     permission:
       columns:
         - id
+        - name
         - email
         - role
         - avatar
@@ -88,7 +89,9 @@ select_permissions:
           - id:
               _eq: X-Hasura-User-Id
           - role:
-              _eq: ADMIN
+              _in:
+                - ADMIN
+                - DEAN_ADMIN
       allow_aggregations: true
 update_permissions:
   - role: ADMIN

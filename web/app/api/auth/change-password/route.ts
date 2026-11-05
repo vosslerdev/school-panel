@@ -20,8 +20,8 @@ const ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
 const FIND_USER = `
 query ById($id: Int!) {
   app_user(where: { id: { _eq: $id } }, limit: 1) {
-    id email role password_hash password_temporary
-    teacher { name }
+    id email role name avatar deanery_id password_hash password_temporary
+    teacher { name avatar }
   }
 }`;
 
@@ -29,12 +29,15 @@ interface UserRow {
   id: number;
   email: string;
   role: string;
+  name: string | null;
+  avatar: string | null;
+  deanery_id: number | null;
   /** NULL у преподавателя, который ещё не задал пароль вовсе */
   password_hash: string | null;
   /** пароль выдан вне экрана входа (при создании или сбросе админом) —
    *  текущий пароль для смены не требуется */
   password_temporary: boolean;
-  teacher: { name: string } | null;
+  teacher: { name: string; avatar: string | null } | null;
 }
 
 export async function POST(req: NextRequest) {
@@ -117,7 +120,9 @@ export async function POST(req: NextRequest) {
     id: row.id,
     email: row.email,
     role: row.role as Role,
-    name: row.teacher?.name ?? null,
+    name: row.teacher?.name ?? row.name,
+    avatar: row.teacher?.avatar ?? row.avatar,
+    deaneryId: row.deanery_id ?? undefined,
   };
   await startSession(user, { ip: req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? undefined });
 

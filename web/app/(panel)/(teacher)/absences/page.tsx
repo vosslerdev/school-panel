@@ -1,4 +1,4 @@
-import { AbsencesTab } from "@/components/TeacherWorkspace";
+import { AbsencesPage } from "@/components/AbsencesPage";
 import { requireRole } from "@/lib/require-session";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +8,7 @@ export default async function Page() {
   // Администратору сначала выбирается преподаватель, затем его занятия и
   // отметки; преподаватель видит только своё.
   return (
-    <AbsencesTab
+    <AbsencesPage
       teacherId={session.role === "ADMIN" ? 0 : session.id}
       canPick={session.role === "ADMIN"}
     />

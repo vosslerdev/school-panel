@@ -607,8 +607,8 @@ export async function classCreate(teacherId: number, input: ClassCreateInput, ru
 
 export interface Colleague {
   id: number;
-  /** роль владельца профиля: у администратора нет строки teacher */
-  kind: "TEACHER" | "ADMIN";
+  /** роль владельца профиля: у администраторов нет строки teacher */
+  kind: "TEACHER" | "ADMIN" | "DEAN_ADMIN";
   name: string;
   position: string | null;
   academicDegree: string | null;
@@ -667,8 +667,6 @@ export async function getColleagues(
   const q = (query.q ?? "").trim();
   const size = query.size ?? COLLEAGUES_PAGE_SIZE;
   const pattern = `%${escapeLike(q)}%`;
-  // Свою учётную запись показывать не надо: администратора в этом списке нет,
-  // а преподаватель исключает себя по id.
   const where = q
     ? {
         id: { _neq: ownId },
@@ -681,58 +679,74 @@ export async function getColleagues(
       }
     : { id: { _neq: ownId } };
 
+  const admins = await fetchAdminColleagues(run, ownId, q);
   const wanted = Math.max(1, query.page ?? 1);
   let page = await fetchColleaguePage(where, size, (wanted - 1) * size, run);
-  // запрошенная страница могла оказаться за пределами выборки — пересчитываем
-  if (page.total > 0 && page.items.length === 0 && wanted > 1) {
-    const pages = Math.ceil(page.total / size);
+
+  const pageItems = (teacherPage: typeof page, requested: number): Colleague[] => {
+    const offset = (requested - 1) * size;
+    const adminOffset = Math.max(0, offset - teacherPage.total);
+    const adminLimit = Math.max(0, size - teacherPage.items.length);
+    return [
+      ...teacherPage.items.map(toColleague),
+      ...admins.slice(adminOffset, adminOffset + adminLimit),
+    ];
+  };
+
+  let items = pageItems(page, wanted);
+  const total = page.total + admins.length;
+  const pages = Math.max(1, Math.ceil(total / size));
+  if (total > 0 && items.length === 0 && wanted > 1) {
     page = await fetchColleaguePage(where, size, (pages - 1) * size, run);
+    items = pageItems(page, pages);
   }
 
-  const pages = Math.max(1, Math.ceil(page.total / size));
-  // Администраторы не преподаватели, строк в teacher у них нет — добираем их
-  // отдельно из app_user (роль TEACHER видит такие строки по permissions).
-  const admins = await fetchAdminColleagues(run);
-  return {
-    items: [...page.items.map(toColleague), ...admins],
-    total: page.total + admins.length,
-    page: Math.min(wanted, pages),
-    pages,
-  };
+  return { items, total, page: Math.min(wanted, pages), pages };
 }
 
 interface AdminRow {
   id: number;
+  role: string;
   name: string | null;
   avatar: string | null;
   bio: string | null;
   gift_prefs: string | null;
 }
 
-async function fetchAdminColleagues(run: Runner): Promise<Colleague[]> {
+async function fetchAdminColleagues(run: Runner, ownId: number, q: string): Promise<Colleague[]> {
   const data = await must<{ items: AdminRow[] }>(
     await run(
       `query AdminColleagues {
-  items: app_user(where: { role: { _eq: "ADMIN" } }, order_by: { id: asc }) {
-    id avatar bio gift_prefs
+  items: app_user(where: { role: { _in: ["ADMIN", "DEAN_ADMIN"] } }, order_by: { id: asc }) {
+    id role name avatar bio gift_prefs
   }
 }`,
     ),
   );
-  return data.items.map((a) => ({
-    id: a.id,
-    kind: "ADMIN" as const,
-    // у администратора ФИО лежит в учётной записи (app_user.name)
-    name: a.name ?? "Администратор",
-    position: null,
-    academicDegree: null,
-    academicTitle: null,
-    office: null,
-    phone: null,
-    avatar: a.avatar,
-    bio: a.bio,
-    giftPrefs: a.gift_prefs,
-  }));
+  const needle = q.toLocaleLowerCase("ru-RU");
+  return data.items
+    .map((a) => {
+      const role = a.role === "DEAN_ADMIN" ? ("DEAN_ADMIN" as const) : ("ADMIN" as const);
+      return {
+        id: a.id,
+        kind: role,
+        name: a.name?.trim() || (role === "DEAN_ADMIN" ? "Администратор деканата" : "Администратор"),
+        position: null,
+        academicDegree: null,
+        academicTitle: null,
+        office: null,
+        phone: null,
+        avatar: a.avatar,
+        bio: a.bio,
+        giftPrefs: a.gift_prefs,
+      };
+    })
+    .filter((person) => {
+      if (person.id === ownId) return false;
+      if (!needle) return true;
+      const role = person.kind === "DEAN_ADMIN" ? "администратор деканата" : "администратор системы";
+      return `${person.name} ${role}`.toLocaleLowerCase("ru-RU").includes(needle);
+    });
 }
 
 async function fetchColleaguePage(
@@ -802,14 +816,17 @@ const PROFILE_QUERY = `
       department { name }
       superior { name }
     }
+    account: app_user_by_pk(id: $id) {
+      id role name avatar bio gift_prefs
+      deanery { name }
+    }
   }`;
 
 /**
  * Визитка одного человека по его id (= `app_user.id`, он же `teacher.id`).
  * Читается от admin secret: у роли TEACHER в select на `teacher` нет связей
  * «кафедра» и «руководитель», а визитка их показывает. Границы задаёт сервер:
- * отдаётся строка `teacher` по точному id (никакого «всех, кроме»), почта
- * коллеги остаётся закрытой — она лежит в `app_user`, куда у роли нет доступа.
+ * запрос идёт по точному id, почта коллеги в ответ не попадает.
  */
 export async function getProfileCard(id: number, run: Runner = gqlAdmin): Promise<ProfileCard | null> {
   const res = await run<{
@@ -827,24 +844,57 @@ export async function getProfileCard(id: number, run: Runner = gqlAdmin): Promis
       department: { name: string } | null;
       superior: { name: string } | null;
     } | null;
+    account: {
+      id: number;
+      role: string;
+      name: string | null;
+      avatar: string | null;
+      bio: string | null;
+      gift_prefs: string | null;
+      deanery: { name: string } | null;
+    } | null;
   }>(PROFILE_QUERY, { id });
-  if (res.errors || !res.data?.row) return null;
+  if (res.errors || !res.data) return null;
+
   const t = res.data.row;
+  if (t) {
+    return {
+      id: t.id,
+      kind: "TEACHER",
+      name: t.name,
+      email: null,
+      avatar: t.avatar,
+      bio: t.bio,
+      giftPrefs: t.gift_prefs,
+      phone: t.phone,
+      position: t.position,
+      office: t.office,
+      academicDegree: t.academic_degree,
+      academicTitle: t.academic_title,
+      place: t.department?.name ?? null,
+      superior: t.superior?.name ?? null,
+    };
+  }
+
+  const account = res.data.account;
+  if (!account || (account.role !== "ADMIN" && account.role !== "DEAN_ADMIN")) return null;
+  const kind = account.role === "DEAN_ADMIN" ? "DEAN_ADMIN" : "ADMIN";
   return {
-    id: t.id,
-    kind: "TEACHER",
-    name: t.name,
+    id: account.id,
+    kind,
+    name: account.name?.trim() || (kind === "DEAN_ADMIN" ? "Администратор деканата" : "Администратор"),
     email: null,
-    avatar: t.avatar,
-    bio: t.bio,
-    giftPrefs: t.gift_prefs,
-    phone: t.phone,
-    position: t.position,
-    office: t.office,
-    academicDegree: t.academic_degree,
-    academicTitle: t.academic_title,
-    place: t.department?.name ?? null,
-    superior: t.superior?.name ?? null,
+    avatar: account.avatar,
+    bio: account.bio,
+    giftPrefs: account.gift_prefs,
+    phone: null,
+    position: null,
+    office: null,
+    academicDegree: null,
+    academicTitle: null,
+    place: null,
+    superior: null,
+    deanery: account.deanery?.name ?? null,
   };
 }
 

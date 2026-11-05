@@ -385,7 +385,8 @@ function PasswordCard({ selected }: { selected: { id: number; name: string; role
         <CardDescription>
           Временный пароль со спецсимволами или свой вариант. После смены активные
           сессии пользователя завершаются. Задать пароль можно по почте или телефону
-          из профиля — сценарий «забыли пароль».
+          из профиля — сценарий «забыли пароль»; администраторов деканатов ищите
+          по почте.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3">
@@ -409,7 +410,9 @@ function PasswordCard({ selected }: { selected: { id: number; name: string; role
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              Домен @vsu.by подставляется автоматически; телефон сравнивается по цифрам.
+              Домен @vsu.by подставляется автоматически; телефон сравнивается по
+              цифрам. У администраторов деканатов телефона в профиле нет — ищите
+              по почте.
             </p>
           </>
         )}

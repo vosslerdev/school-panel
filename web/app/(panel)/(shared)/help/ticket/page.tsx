@@ -3,8 +3,8 @@ import { TicketForm } from "@/components/TicketForm";
 
 export const dynamic = "force-dynamic";
 
-// Тикеты поддержки преподавателя: форма обращения и ответы администратора.
+// Тикеты поддержки: форма обращения и ответы администратора.
 export default async function Page() {
-  await requireRole(["TEACHER"]);
+  await requireRole(["TEACHER", "ADMIN", "DEAN_ADMIN"]);
   return <TicketForm />;
 }

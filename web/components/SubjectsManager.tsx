@@ -5,7 +5,6 @@ import { BookOpen, Columns3, GripHorizontal, Plus, RotateCcw, Rows3, Search, Zoo
 import { toast } from "@/components/ui/toast";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -32,7 +31,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { TeacherPicker } from "@/components/TeacherPicker";
+import { TeacherSelect } from "@/components/TeacherSelect";
 
 interface ApiResponse<T> {
   data?: T;
@@ -310,14 +309,14 @@ function SubjectGraph({
   };
 
   return (
-    <Card>
-      <CardHeader>
+    <section className="dash-card">
+      <div className="dash-head">
         <div>
-          <CardTitle className="text-base">Карта предметов</CardTitle>
-          <CardDescription>
+          <p className="dash-kicker">Карта предметов</p>
+          <p className="dash-head__sub">
             двойной клик по предмету — переименовать · «+» на предмете — привязать группу · «×» на группе — убрать ·
             тяните узлы · пустое место — панорама · колесо — масштаб
-          </CardDescription>
+          </p>
         </div>
         <div className="flex gap-1.5">
           <Button
@@ -350,8 +349,8 @@ function SubjectGraph({
             <RotateCcw />
           </Button>
         </div>
-      </CardHeader>
-      <CardContent>
+      </div>
+      <div className="grid gap-4">
         <div className="relative w-full overflow-hidden rounded-lg border bg-muted/20" style={{ height: canvasH }}>
           <svg
             ref={svgRef}
@@ -391,8 +390,8 @@ function SubjectGraph({
               className="cursor-grab"
               onPointerDown={startNode("t")}
             >
-              <rect width={teacherBox.w} height={teacherBox.h} rx="14" className="fill-neutral-900" />
-              <text x={teacherBox.w / 2} y={teacherBox.h / 2 + 4} textAnchor="middle" className="fill-white text-[13px] font-medium">
+              <rect width={teacherBox.w} height={teacherBox.h} rx="12" className="fill-(--dash-ink)" />
+              <text x={teacherBox.w / 2} y={teacherBox.h / 2 + 4} textAnchor="middle" className="fill-(--dash-card) text-[13px] font-medium">
                 Преподаватель
               </text>
             </g>
@@ -407,11 +406,11 @@ function SubjectGraph({
                 <rect
                   width={subjBox.w}
                   height={subjBox.h}
-                  rx="11"
+                  rx="10"
                   className={
                     editing?.key === c.key
-                      ? "fill-primary/5 stroke-primary"
-                      : "fill-primary/10 stroke-primary/40 transition-colors hover:stroke-primary"
+                      ? "fill-(--pale-green-bg) stroke-(--pale-green-fg)"
+                      : "fill-(--dash-track) stroke-(--pale-green-fg) transition-colors hover:stroke-(--dash-ink)"
                   }
                   strokeWidth={editing?.key === c.key ? 2 : 1}
                 />
@@ -445,8 +444,8 @@ function SubjectGraph({
                   }}
                 >
                   <title>Привязать группы</title>
-                  <circle cx={subjBox.w + 2} cy={2} r="11" className="fill-emerald-50 stroke-emerald-300" strokeWidth="1.5" />
-                  <text x={subjBox.w + 2} y={6} textAnchor="middle" className="fill-emerald-600 text-[14px] font-bold">
+                  <circle cx={subjBox.w + 2} cy={2} r="11" className="fill-(--pale-green-bg) stroke-(--pale-green-fg)" strokeWidth="1.5" />
+                  <text x={subjBox.w + 2} y={6} textAnchor="middle" className="fill-(--pale-green-fg) text-[14px] font-bold">
                     +
                   </text>
                 </g>
@@ -459,7 +458,7 @@ function SubjectGraph({
                 className="cursor-grab"
                 onPointerDown={startNode(c.key)}
               >
-                <rect width={groupBox.w} height={groupBox.h} rx="18" className="fill-muted" />
+                <rect width={groupBox.w} height={groupBox.h} rx="18" className="fill-(--dash-track) stroke-(--dash-hair)" />
                 <text x={groupBox.w / 2} y={groupBox.h / 2 + 4} textAnchor="middle" className="fill-foreground text-[12px]">
                   {c.name}
                 </text>
@@ -474,8 +473,8 @@ function SubjectGraph({
                   }}
                 >
                   <title>Убрать группу из предмета</title>
-                  <circle cx={groupBox.w - 2} cy={0} r="11" className="fill-rose-50 stroke-rose-300" strokeWidth="1.5" />
-                  <text x={groupBox.w - 2} y={4.5} textAnchor="middle" className="fill-rose-600 text-[13px] font-bold">
+                  <circle cx={groupBox.w - 2} cy={0} r="11" className="fill-(--pale-red-bg) stroke-(--pale-red-fg)" strokeWidth="1.5" />
+                  <text x={groupBox.w - 2} y={4.5} textAnchor="middle" className="fill-(--pale-red-fg) text-[13px] font-bold">
                     ×
                   </text>
                 </g>
@@ -536,8 +535,8 @@ function SubjectGraph({
             </div>
           </DialogContent>
         </Dialog>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -548,7 +547,7 @@ export function SubjectsManager({ teacherId, canPick = false }: { teacherId: num
   if (canPick && !active) {
     return (
       <div className="grid gap-4">
-        <TeacherPicker value={0} onChange={setPicked} />
+        <TeacherSelect value={0} onChange={setPicked} />
         <p className="text-sm text-muted-foreground">
           Выберите преподавателя, чтобы вести его предметы: добавлять названия, привязывать
           группы и смотреть таблицу пропусков.
@@ -559,7 +558,7 @@ export function SubjectsManager({ teacherId, canPick = false }: { teacherId: num
 
   return (
     <div className="grid gap-4">
-      {canPick && <TeacherPicker value={active} onChange={setPicked} />}
+      {canPick && <TeacherSelect value={active} onChange={setPicked} />}
       <SubjectsManagerBody key={active} teacherId={active} />
     </div>
   );
@@ -673,13 +672,8 @@ function SubjectsManagerBody({ teacherId }: { teacherId: number }) {
 
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold">Предметы</h2>
-          <p className="text-sm text-muted-foreground">
-            Ваши предметы: добавляйте названия и привязывайте группы, которые их изучают.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="dash-kicker">Ваши предметы</p>
         <Button
           type="button"
           onClick={() => {
@@ -691,7 +685,7 @@ function SubjectsManagerBody({ teacherId }: { teacherId: number }) {
         </Button>
       </div>
 
-      {data === null && <Skeleton className="h-24 w-full rounded-lg" />}
+      {data === null && <Skeleton className="h-24 w-full rounded-xl" />}
 
       {data !== null && data.subjects.length === 0 && (
         <Empty>
@@ -717,17 +711,19 @@ function SubjectsManagerBody({ teacherId }: { teacherId: number }) {
       )}
 
       {data !== null && data.subjects.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Пропуски по предмету</CardTitle>
-            <CardDescription>
-              Отчёт по проведённым парам: студенты группы и отметки посещаемости. Только просмотр.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-3">
+        <section className="dash-card">
+          <div className="dash-head">
+            <div>
+              <p className="dash-kicker">Пропуски по предмету</p>
+              <p className="dash-head__sub">
+                Отчёт по проведённым парам: студенты группы и отметки посещаемости. Только просмотр.
+              </p>
+            </div>
+          </div>
+          <div className="grid gap-3">
             <div className="flex flex-wrap items-end gap-3">
-              <div className="grid min-w-56 gap-1.5">
-                <Label>Предмет</Label>
+              <div className="dash-field min-w-56">
+                <Label className="dash-kicker">Предмет</Label>
                 <Select
                   value={reportSubject || undefined}
                   onValueChange={(v) => {
@@ -748,8 +744,8 @@ function SubjectsManagerBody({ teacherId }: { teacherId: number }) {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="grid min-w-40 gap-1.5">
-                <Label>Группа</Label>
+              <div className="dash-field min-w-40">
+                <Label className="dash-kicker">Группа</Label>
                 <Select
                   value={reportGroup || undefined}
                   onValueChange={(v) => {
@@ -772,14 +768,14 @@ function SubjectsManagerBody({ teacherId }: { teacherId: number }) {
               </div>
             </div>
 
-            {gridBusy && <Skeleton className="h-24 w-full rounded-lg" />}
+            {gridBusy && <Skeleton className="h-24 w-full rounded-xl" />}
 
             {!gridBusy && grid && (
-              <div className="overflow-x-auto rounded-xl border">
-                <Table>
+              <div className="overflow-x-auto">
+                <Table className="dash-table">
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="sticky left-0 bg-background">Студент</TableHead>
+                      <TableHead className="sticky left-0 bg-card">Студент</TableHead>
                       {grid.classes.map((c) => (
                         <TableHead key={c.id} className="text-center">
                           {fmtDay(c.date)}
@@ -798,7 +794,7 @@ function SubjectsManagerBody({ teacherId }: { teacherId: number }) {
                     ) : (
                       grid.students.map((s) => (
                         <TableRow key={s.id}>
-                          <TableCell className="sticky left-0 bg-background font-medium">{s.name}</TableCell>
+                          <TableCell className="sticky left-0 bg-card font-medium">{s.name}</TableCell>
                           {grid.classes.map((c) => {
                             const mark = grid.marks[`${c.id}:${s.id}`];
                             return (
@@ -824,8 +820,8 @@ function SubjectsManagerBody({ teacherId }: { teacherId: number }) {
             {!gridBusy && grid && grid.classes.length === 0 && (
               <p className="text-sm text-muted-foreground">Проведённых пар у предмета пока нет.</p>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       )}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -835,8 +831,8 @@ function SubjectsManagerBody({ teacherId }: { teacherId: number }) {
             <DialogDescription>Название и группы, которые будут его изучать.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
-            <div className="grid gap-1.5">
-              <Label>Название</Label>
+            <div className="dash-field">
+              <Label className="dash-kicker">Название</Label>
               <Input placeholder="Компьютерная графика и анимация" value={newName} onChange={(e) => setNewName(e.target.value)} />
             </div>
             <GroupPicker

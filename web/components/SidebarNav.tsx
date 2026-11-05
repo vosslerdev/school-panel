@@ -41,6 +41,7 @@ import {
   SidebarRail,
   SidebarSeparator,
 } from "@/components/ui/sidebar";
+import { SidebarCalendar } from "@/components/SidebarCalendar";
 import { UserMenu } from "@/components/UserMenu";
 import { Role } from "@/lib/jwt";
 
@@ -222,6 +223,8 @@ export function SidebarNav({
 
       <SidebarFooter>
         <SidebarSeparator className="mx-2" />
+        {/* мини-календарь — только администратору и преподавателю */}
+        {(role === "ADMIN" || role === "TEACHER") && <SidebarCalendar />}
         <UserMenu user={user} />
       </SidebarFooter>
       <SidebarRail />

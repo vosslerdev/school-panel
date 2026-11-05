@@ -43,7 +43,7 @@ async function ticketsApi<T>(payload: Record<string, unknown>): Promise<{ data?:
   return res.json();
 }
 
-/** «Помощь → Создать тикет»: преподаватель пишет обращение и видит ответы. */
+/** «Помощь → Создать тикет»: пользователь пишет обращение и видит ответы. */
 export function TicketForm() {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");

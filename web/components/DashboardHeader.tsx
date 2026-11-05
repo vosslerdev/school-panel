@@ -4,8 +4,8 @@ import { CurrentDateTime } from "@/components/CurrentDateTime";
 import { DashboardGreeting } from "@/components/DashboardGreeting";
 
 /**
- * Шапка дашборда (Premium Utilitarian Minimalism): моноширинная служебная
- * строка, приветствие по времени суток, серифный заголовок и одна
+ * Шапка дашборда (Premium Utilitarian Minimalism): служебная строка
+ * капителью, приветствие по времени суток, крупный заголовок и одна
  * волосяная линейка снизу. Версия — пастельная пилюля; справа — текущие
  * дата/время и действия страницы. Стили — в globals.css, блок
  * «Premium Utilitarian Minimalism».

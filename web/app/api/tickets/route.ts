@@ -5,13 +5,13 @@ import { getMyTickets, createTicket, type Ticket } from "@/lib/tickets";
 import { gql } from "@/lib/graphql";
 
 // Тикеты поддержки из раздела «Помощь»: список своих и создание нового.
-// Пишет только роль, у которой есть права на support_ticket (TEACHER).
+// user_id и доступные строки ограничиваются сессией и правами роли.
 export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session) {
     return NextResponse.json({ errors: [{ message: "Не авторизован" }] }, { status: 401 });
   }
-  if (session.role !== "TEACHER" && session.role !== "ADMIN") {
+  if (session.role !== "TEACHER" && session.role !== "ADMIN" && session.role !== "DEAN_ADMIN") {
     return NextResponse.json({ errors: [{ message: "Недостаточно прав" }] }, { status: 403 });
   }
 

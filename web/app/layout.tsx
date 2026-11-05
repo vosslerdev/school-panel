@@ -1,5 +1,5 @@
 import "./globals.css";
-import { JetBrains_Mono, Manrope, Playfair_Display } from "next/font/google";
+import { JetBrains_Mono, Manrope } from "next/font/google";
 
 import { CursorRobot } from "@/components/CursorRobot";
 import { SoundEffects } from "@/components/ui/sound";
@@ -14,19 +14,12 @@ const manrope = Manrope({
   variable: "--font-sans",
 });
 
-// Моношрифт телеметрии дашбордов. Обязателен subset "cyrillic" (lang="ru"):
-// моноширинный шрифт без кириллицы роняет русские подписи в системный шрифт.
+// Моношрифт для идентификаторов вне канвы дашбордов (ключи доступа, пароли).
+// Обязателен subset "cyrillic" (lang="ru"): моноширинный шрифт без кириллицы
+// роняет русские подписи в системный шрифт. Канва `.dash` алиасит его в санс.
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin", "cyrillic"],
   variable: "--font-mono",
-});
-
-// Редакционный сериф для заголовков дашбордов. Кириллица обязательна (lang="ru"):
-// Newsreader её не поддерживает — из целевых серифов протокола подходит
-// Playfair Display (latin + cyrillic в Google Fonts).
-const playfair = Playfair_Display({
-  subsets: ["latin", "cyrillic"],
-  variable: "--font-serif",
 });
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -35,7 +28,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     // компонент Tooltip падает на этапе рендера («must be used within
     // TooltipProvider») и тянет за собой весь layout панели.
     <TooltipProvider delayDuration={200}>
-      <html lang="ru" className={cn("font-sans", manrope.variable, jetbrainsMono.variable, playfair.variable)} suppressHydrationWarning>
+      <html lang="ru" className={cn("font-sans", manrope.variable, jetbrainsMono.variable)} suppressHydrationWarning>
         {/* SoundEffects — слой звуков интерфейса (@kobra/sound): один слушатель на
             документ, читает data-slot/data-sound на нажатом элементе. Браузер
             держит звук до первого клика, поэтому самый первый отклик не слышен —

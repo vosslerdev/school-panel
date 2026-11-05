@@ -1,13 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Camera, Gift, Loader2, Mail, Phone, Save, Trash2, UserRound } from "lucide-react";
+import { Camera, Loader2 } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 interface TeacherProfile {
@@ -68,9 +66,23 @@ function fileToAvatar(file: File): Promise<string> {
   });
 }
 
+/** Снимок визитки с сервера: с ним сравниваем поля — так знаем, что ещё не сохранено. */
+interface CardSnapshot {
+  name: string;
+  phone: string;
+  position: string;
+  academicDegree: string;
+  academicTitle: string;
+  office: string;
+  bio: string;
+  giftPrefs: string;
+  avatar: string | null;
+}
+
+/** «Визитка» — всё, что о преподавателе видят коллеги, студенты и отчёты:
+ * фото, ФИО, рабочие данные, о себе и подарки. Сохраняется одной кнопкой;
+ * кнопка спит, пока в полях нет правок относительно снимка. */
 export function MyProfileEditor({ profile, isTeacher }: { profile: MyProfile; isTeacher: boolean }) {
-  const initial = useRef(profile);
-  const [email, setEmail] = useState(profile.email);
   const [name, setName] = useState(profile.name ?? "");
   const [phone, setPhone] = useState(profile.teacher?.phone ?? "");
   const [position, setPosition] = useState(profile.teacher?.position ?? "");
@@ -80,9 +92,30 @@ export function MyProfileEditor({ profile, isTeacher }: { profile: MyProfile; is
   const [bio, setBio] = useState(profile.bio ?? "");
   const [giftPrefs, setGiftPrefs] = useState(profile.giftPrefs ?? "");
   const [avatar, setAvatar] = useState<string | null>(profile.avatar);
-  const [avatarDirty, setAvatarDirty] = useState(false);
-  const [saving, setSaving] = useState<string | null>(null);
+  const [saved, setSaved] = useState<CardSnapshot>({
+    name: profile.name ?? "",
+    phone: profile.teacher?.phone ?? "",
+    position: profile.teacher?.position ?? "",
+    academicDegree: profile.teacher?.academicDegree ?? "",
+    academicTitle: profile.teacher?.academicTitle ?? "",
+    office: profile.teacher?.office ?? "",
+    bio: profile.bio ?? "",
+    giftPrefs: profile.giftPrefs ?? "",
+    avatar: profile.avatar,
+  });
+  const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const dirty =
+    name !== saved.name ||
+    phone !== saved.phone ||
+    position !== saved.position ||
+    academicDegree !== saved.academicDegree ||
+    academicTitle !== saved.academicTitle ||
+    office !== saved.office ||
+    bio !== saved.bio ||
+    giftPrefs !== saved.giftPrefs ||
+    avatar !== saved.avatar;
 
   const pickFile = async (file: File | undefined) => {
     if (!file) return;
@@ -92,210 +125,195 @@ export function MyProfileEditor({ profile, isTeacher }: { profile: MyProfile; is
     }
     try {
       setAvatar(await fileToAvatar(file));
-      setAvatarDirty(true);
     } catch (e) {
       toast({ message: e instanceof Error ? e.message : "Не удалось обработать изображение", state: "error" });
     }
   };
 
-  const save = async (part: "account" | "teacher" | "social") => {
-    setSaving(part);
-    const data: Record<string, unknown> = {};
-    if (part === "account") {
-      data.email = email;
-      // ФИО пишется туда, где оно живёт: у преподавателя — в teacher.name,
-      // у администратора — в app_user.name. Пустое поле отправляем как есть:
-      // сервер не даст сохранить пустое ФИО.
-      if (name.trim() !== "") data.name = name.trim();
-    } else if (part === "teacher") {
-      data.teacher = { phone, position, academicDegree, academicTitle, office };
-    } else {
-      data.bio = bio;
-      data.giftPrefs = giftPrefs;
-      if (avatarDirty) data.avatar = avatar;
-    }
+  const save = async () => {
+    setSaving(true);
+    const data: Record<string, unknown> = { bio, giftPrefs };
+    // ФИО пишется туда, где оно живёт: у преподавателя — в teacher.name,
+    // у администратора — в app_user.name. Пустое поле не отправляем:
+    // сервер пустое ФИО отклонит.
+    if (name.trim() !== "") data.name = name.trim();
+    if (isTeacher) data.teacher = { phone, position, academicDegree, academicTitle, office };
+    // undefined — не менять, null — убрать, строка — data URL нового фото
+    if (avatar !== saved.avatar) data.avatar = avatar;
     const res = await profileApi({ action: "save", data });
-    setSaving(null);
+    setSaving(false);
     if (res.errors) {
       toast({ message: "Не удалось сохранить", state: "error", description: res.errors.map((e) => e.message).join("; ") });
       return;
     }
-    if (part === "account") initial.current = { ...initial.current, email, name: name.trim() || null };
-    if (part === "social") {
-      setAvatarDirty(false);
-      initial.current = { ...initial.current, avatar, bio, giftPrefs };
-    }
-    toast({ message: "Сохранено", state: "success" });
+    setSaved({ name: name.trim() || saved.name, phone, position, academicDegree, academicTitle, office, bio, giftPrefs, avatar });
+    toast({ message: "Визитка сохранена", state: "success" });
   };
 
   const initials = (name.trim() || profile.teacher?.position || profile.email).slice(0, 2).toUpperCase();
 
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold">Мой профиль</h2>
-          <p className="text-sm text-muted-foreground">
-            Имя, аватар, контакты и немного о себе — это увидят коллеги и студенты.
-          </p>
+    <section className="pf-card" aria-labelledby="pf-title">
+      <div className="pf-head">
+        <div className="pf-head__row">
+          <h2 className="pf-head__title" id="pf-title">
+            Визитка
+          </h2>
+          {dirty && (
+            <span className="pf-dirty" role="status">
+              правки не сохранены
+            </span>
+          )}
         </div>
+        <p className="pf-head__sub">
+          {isTeacher
+            ? "Фото, ФИО и рабочие данные — их видят коллеги, студенты и отчёты."
+            : "Фото, ФИО и визитка — их видят пользователи системы."}
+        </p>
       </div>
 
-      <Card>
-        <CardHeader>
-          <div>
-            <CardTitle className="text-base">Аватар</CardTitle>
-            <CardDescription>Квадрат 256×256, обрезается автоматически</CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent className="flex flex-wrap items-center gap-4">
-          <div className="grid size-24 shrink-0 place-items-center overflow-hidden rounded-full border bg-muted">
+      <div className="pf-identity">
+        <div className="pf-identity__photo">
+          <button type="button" className="pf-avatar" onClick={() => fileRef.current?.click()} title="Сменить фото">
             {avatar ? (
               // аватар — data URL, собранный самим пользователем
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={avatar} alt="Аватар" className="size-full object-cover" />
+              <img src={avatar} alt="Ваше фото" className="pf-avatar__img" />
             ) : (
-              <span className="text-lg font-semibold text-muted-foreground">{initials}</span>
+              <span className="pf-avatar__blank">{initials}</span>
             )}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" onClick={() => fileRef.current?.click()}>
-              <Camera /> Загрузить фото
-            </Button>
-            {avatar && (
-              <Button
-                type="button"
-                variant="destructive"
-                onClick={() => {
-                  setAvatar(null);
-                  setAvatarDirty(true);
-                }}
-              >
-                <Trash2 /> Убрать
-              </Button>
-            )}
-            {avatarDirty && (
-              <Button type="button" disabled={saving === "social"} onClick={() => void save("social")}>
-                {saving === "social" ? <Loader2 className="animate-spin" /> : <Save />} Сохранить фото
-              </Button>
-            )}
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                void pickFile(e.target.files?.[0]);
-                e.target.value = "";
-              }}
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <div>
-            <CardTitle className="text-base">{isTeacher ? "Имя и контакты" : "Имя и контакты"}</CardTitle>
-            <CardDescription>
-              {isTeacher
-                ? "ФИО видят коллеги, студенты и отчёты; почта — логин в систему"
-                : "ФИО видно в списке пользователей и в шапке панели; почта — логин в систему"}
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1.5">
-            <Label htmlFor="pf-name">
-              <UserRound className="size-3.5" /> ФИО
-            </Label>
-            <Input
-              id="pf-name"
-              value={name}
-              maxLength={200}
-              placeholder="Иванов Иван Иванович"
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="pf-email">
-              <Mail className="size-3.5" /> Почта
-            </Label>
-            <Input id="pf-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          </div>
-          <div className="sm:col-span-2">
-            <Button type="button" disabled={saving === "account"} onClick={() => void save("account")}>
-              {saving === "account" ? <Loader2 className="animate-spin" /> : <Save />} Сохранить
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+            <span className="pf-avatar__overlay">
+              <Camera className="size-3.5" />
+              Сменить
+            </span>
+          </button>
+          {avatar && (
+            <button type="button" className="pf-unphoto" onClick={() => setAvatar(null)}>
+              Убрать фото
+            </button>
+          )}
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              void pickFile(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </div>
+        <div className="pf-identity__name">
+          <label className="pf-label" htmlFor="pf-name">
+            ФИО
+          </label>
+          <Input
+            id="pf-name"
+            value={name}
+            maxLength={200}
+            placeholder="Иванова Мария Сергеевна"
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+      </div>
 
       {isTeacher && (
-        <Card>
-          <CardHeader>
-            <div>
-              <CardTitle className="text-base">Работа</CardTitle>
-              <CardDescription>Телефон, должность и рабочие данные</CardDescription>
-            </div>
-          </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1.5">
-              <Label htmlFor="pf-phone">
-                <Phone className="size-3.5" /> Телефон
-              </Label>
-              <Input id="pf-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label>Должность</Label>
-              <Input value={position} onChange={(e) => setPosition(e.target.value)} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label>Учёная степень</Label>
-              <Input value={academicDegree} onChange={(e) => setAcademicDegree(e.target.value)} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label>Учёное звание</Label>
-              <Input value={academicTitle} onChange={(e) => setAcademicTitle(e.target.value)} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label>Кабинет</Label>
-              <Input value={office} onChange={(e) => setOffice(e.target.value)} />
-            </div>
-            <div>
-              <Button type="button" disabled={saving === "teacher"} onClick={() => void save("teacher")}>
-                {saving === "teacher" ? <Loader2 className="animate-spin" /> : <Save />} Сохранить
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+        <div className="pf-fields pf-fields--pair">
+          <div className="pf-field pf-field--full">
+            <label className="pf-label" htmlFor="pf-position">
+              Должность
+            </label>
+            <Input
+              id="pf-position"
+              value={position}
+              maxLength={200}
+              placeholder="Доцент кафедры информатики"
+              onChange={(e) => setPosition(e.target.value)}
+            />
+          </div>
+          <div className="pf-field">
+            <label className="pf-label" htmlFor="pf-degree">
+              Учёная степень
+            </label>
+            <Input
+              id="pf-degree"
+              value={academicDegree}
+              maxLength={200}
+              placeholder="Кандидат физ.-мат. наук"
+              onChange={(e) => setAcademicDegree(e.target.value)}
+            />
+          </div>
+          <div className="pf-field">
+            <label className="pf-label" htmlFor="pf-title-degree">
+              Учёное звание
+            </label>
+            <Input
+              id="pf-title-degree"
+              value={academicTitle}
+              maxLength={200}
+              placeholder="Доцент"
+              onChange={(e) => setAcademicTitle(e.target.value)}
+            />
+          </div>
+          <div className="pf-field">
+            <label className="pf-label" htmlFor="pf-phone">
+              Телефон
+            </label>
+            <Input
+              id="pf-phone"
+              type="tel"
+              value={phone}
+              maxLength={50}
+              placeholder="+375 (__) ___-__-__"
+              onChange={(e) => setPhone(e.target.value)}
+            />
+          </div>
+          <div className="pf-field">
+            <label className="pf-label" htmlFor="pf-office">
+              Кабинет
+            </label>
+            <Input
+              id="pf-office"
+              value={office}
+              maxLength={100}
+              placeholder="Корпус Б, 412"
+              onChange={(e) => setOffice(e.target.value)}
+            />
+          </div>
+        </div>
       )}
 
-      <Card>
-        <CardHeader>
-          <div>
-            <CardTitle className="text-base">О себе</CardTitle>
-            <CardDescription>Короткая визитка и пожелания к подаркам — коллеги увидят это в профиле</CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent className="grid gap-3">
-          <div className="grid gap-1.5">
-            <Label>О себе</Label>
-            <Textarea rows={3} placeholder="Кому что-то рассказываю с огнём в глазах…" value={bio} onChange={(e) => setBio(e.target.value)} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label>
-              <Gift className="size-3.5" /> Что люблю в подарок
-            </Label>
-            <Textarea rows={2} placeholder="Кофе, книги по UI, прогулки…" value={giftPrefs} onChange={(e) => setGiftPrefs(e.target.value)} />
-          </div>
-          <div>
-            <Button type="button" disabled={saving === "social"} onClick={() => void save("social")}>
-              {saving === "social" ? <Loader2 className="animate-spin" /> : <Save />} Сохранить
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+      <div className="pf-field">
+        <label className="pf-label" htmlFor="pf-bio">
+          О себе
+        </label>
+        <Textarea
+          id="pf-bio"
+          rows={4}
+          placeholder="Короткая визитка: чем занимаетесь, что преподаёте…"
+          value={bio}
+          onChange={(e) => setBio(e.target.value)}
+        />
+      </div>
+      <div className="pf-field">
+        <label className="pf-label" htmlFor="pf-gifts">
+          Что люблю в подарок
+        </label>
+        <Textarea
+          id="pf-gifts"
+          rows={2}
+          placeholder="Кофе, книги, что-то для кабинета…"
+          value={giftPrefs}
+          onChange={(e) => setGiftPrefs(e.target.value)}
+        />
+      </div>
+
+      <div className="pf-foot">
+        <span className="pf-foot__note">{dirty ? "Правки не сохранены" : "Всё сохранено"}</span>
+        <Button type="button" disabled={!dirty || saving} onClick={() => void save()}>
+          {saving && <Loader2 className="animate-spin" />} Сохранить визитку
+        </Button>
+      </div>
+    </section>
   );
 }
