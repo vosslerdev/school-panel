@@ -10,7 +10,6 @@ import {
   List,
   Mail,
   MapPin,
-  Maximize2,
   Phone,
   Search,
   ShieldCheck,
@@ -151,7 +150,7 @@ function AddAdminDialog({
     toast({
       message: scope === "deanery" ? "Администратор деканата создан" : "Администратор создан",
       state: "success",
-      description: `${res.data.email} — передайте пароль новому администратору`,
+      description: `${res.data.email} - передайте пароль новому администратору`,
     });
     onCreated();
     close();
@@ -165,7 +164,7 @@ function AddAdminDialog({
           <DialogDescription>
             Глобальный администратор получает полный доступ к данным, импорт и выгрузку, администратор
             деканата работает только с данными своего деканата (ADR-001). Пароль задаётся здесь и
-            показывается один раз — передайте его новому администратору, сменить его в веб-клиенте
+            показывается один раз - передайте его новому администратору, сменить его в веб-клиенте
             нельзя. Глобальных администраторов может быть не больше {maxAdmins}.
           </DialogDescription>
         </DialogHeader>
@@ -208,7 +207,7 @@ function AddAdminDialog({
             </div>
           </div>
           <p className="text-xs text-muted-foreground">
-            Пароль — не меньше 8 символов. Домен {COMPANY_EMAIL_SUFFIX} подставится сам, если ввести
+            Пароль - не меньше 8 символов. Домен {COMPANY_EMAIL_SUFFIX} подставится сам, если ввести
             только имя ящика.
           </p>
           {deaneryOnly ? (
@@ -273,7 +272,7 @@ function AddAdminDialog({
             <p className="flex items-start gap-2 rounded-xl border border-border/70 bg-muted/50 p-3 text-sm">
               <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
               <span className="text-muted-foreground">
-                Администраторов уже {maxAdmins} — это предел. Освободите место, удалив лишнюю учётную
+                Администраторов уже {maxAdmins} - это предел. Освободите место, удалив лишнюю учётную
                 запись, или обратитесь к тому, кто завёл стенд.
               </span>
             </p>
@@ -322,22 +321,6 @@ function toProfileCard(user: UserCard): ProfileCard {
   };
 }
 
-/** Кнопка-вызов подробной визитки из правого верхнего угла карточки и строки. */
-function ProfileTrigger({ user, onOpen }: { user: UserCard; onOpen: () => void }) {
-  return (
-    <Button
-      type="button"
-      variant="outline"
-      size="icon"
-      onClick={onOpen}
-      aria-label={`Открыть профиль: ${user.name}`}
-      className="size-8 shrink-0 rounded-full bg-background/80 transition-colors hover:border-foreground/25 hover:bg-accent"
-    >
-      <Maximize2 className="size-3.5" />
-    </Button>
-  );
-}
-
 function UserCardView({
   user,
   expanded,
@@ -366,14 +349,14 @@ function UserCardView({
             type="button"
             onClick={onOpenProfile}
             aria-label={`Открыть профиль: ${user.name}`}
-            className="rounded-full transition-transform duration-200 hover:scale-105 motion-reduce:hover:scale-100"
+            className="rounded-full outline-none transition-transform duration-200 hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:hover:scale-100 motion-reduce:active:scale-100"
           >
             <PersonAvatar id={user.id} name={user.name} avatar={user.avatar} fallback={user.email} className="size-14" />
           </button>
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
               <h3 className="truncate text-[15px] leading-tight font-semibold tracking-tight">{user.name}</h3>
-              <ProfileTrigger user={user} onOpen={onOpenProfile} />
+              
             </div>
             <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
               <span className="truncate">{subtitle}</span>
@@ -451,7 +434,7 @@ function UserRowView({
         type="button"
         onClick={onOpenProfile}
         aria-label={`Открыть профиль: ${user.name}`}
-        className="rounded-full transition-transform duration-200 hover:scale-105 motion-reduce:hover:scale-100"
+        className="rounded-full outline-none transition-transform duration-200 hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:hover:scale-100 motion-reduce:active:scale-100"
       >
         <PersonAvatar id={user.id} name={user.name} avatar={user.avatar} fallback={user.email} className="size-12" />
       </button>
@@ -489,7 +472,7 @@ function UserRowView({
         </Button>
       )}
 
-      <ProfileTrigger user={user} onOpen={onOpenProfile} />
+      
 
       {expanded && user.bio && (
         <p className="w-full border-t border-border/70 pt-3 text-sm leading-relaxed whitespace-pre-wrap text-pretty">
@@ -500,8 +483,8 @@ function UserRowView({
   );
 }
 
-/** Все пользователи системы. Поиск, фильтр роли и постраничность — на сервере,
- *  вид (плитка/список) и раскрытие карточек, подробная визитка — на клиенте. */
+/** Все пользователи системы. Поиск, фильтр роли и постраничность - на сервере,
+ *  вид (плитка/список) и раскрытие карточек, подробная визитка - на клиенте. */
 export function AllUsersList({
   items,
   total,
@@ -551,7 +534,7 @@ export function AllUsersList({
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Все пользователи</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {total} из {all} учётных записей — аватары, контакты и почта всех, кто работает в системе.
+            {total} из {all} учётных записей - аватары, контакты и почта всех, кто работает в системе.
           </p>
         </div>
 
@@ -562,7 +545,7 @@ export function AllUsersList({
             type="button"
             variant="outline"
             onClick={() => setAddOpen(true)}
-            title="Создать учётную запись администратора — глобального или для деканата"
+            title="Создать учётную запись администратора - глобального или для деканата"
           >
             <UserPlus data-icon="inline-start" />
             Администратор
@@ -692,7 +675,7 @@ export function AllUsersList({
 
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Sparkles className="size-3.5" />
-        Кнопка в углу карточки открывает подробный профиль — всё, что человек заполнил о себе.
+        Нажмите на аватар, чтобы открыть подробный профиль и всё, что человек заполнил о себе.
       </p>
     </div>
   );

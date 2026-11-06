@@ -169,6 +169,147 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         return NextResponse.json(res);
       }
 
+      case "student_stats": {
+        if (entity !== "student") return badRequest(["Сводка доступна только для студентов"]);
+        const groupsResult = await gql<{
+          items: { id: number; name: string; status: "active" | "graduated" }[];
+        }>(`query StudentGroups {
+  items: study_group(limit: 1000, order_by: { name: asc }) { id name status }
+}`);
+        if (groupsResult.errors) return NextResponse.json({ errors: groupsResult.errors });
+
+        const groups = groupsResult.data?.items ?? [];
+        const groupCounts = groups.map((group) => `
+  group_${group.id}: student_aggregate(where: { group_id: { _eq: ${group.id} } }) {
+    aggregate { count }
+  }`).join("");
+        const statsResult = await gql<Record<string, { aggregate: { count: number } }>>(`query StudentStats {
+  total: student_aggregate { aggregate { count } }
+  active: student_aggregate(where: { status: { _eq: "active" } }) { aggregate { count } }
+  archived: student_aggregate(where: { status: { _eq: "archived" } }) { aggregate { count } }
+  ${groupCounts}
+}`);
+        if (statsResult.errors || !statsResult.data) {
+          return NextResponse.json({ errors: statsResult.errors });
+        }
+        return NextResponse.json({
+          data: {
+            total: statsResult.data.total.aggregate.count,
+            active: statsResult.data.active.aggregate.count,
+            archived: statsResult.data.archived.aggregate.count,
+            groups: groups.map((group) => ({
+              ...group,
+              count: statsResult.data![`group_${group.id}`]?.aggregate.count ?? 0,
+            })),
+          },
+        });
+      }
+
+      case "bulk_create": {
+        if (entity !== "student") return badRequest(["Массовое добавление доступно только для студентов"]);
+        const groupId = Number(body.group_id);
+        const rawStudents: unknown[] = Array.isArray(body.students) ? body.students : [];
+        if (!Number.isInteger(groupId) || groupId <= 0) return badRequest(["Выберите группу"]);
+        if (rawStudents.length === 0) return badRequest(["Вставьте хотя бы одно ФИО"]);
+        if (rawStudents.length > 200) return badRequest(["Добавляйте не больше 200 студентов за один раз"]);
+
+        const students = rawStudents.map((raw: unknown) => {
+          const data = formData(raw);
+          return { name: data.name.trim(), phone: data.phone?.trim() ?? "" };
+        });
+        const problems = students.flatMap((student, index) =>
+          validateEntityData(cfg, {
+            name: student.name,
+            phone: student.phone,
+            group_id: String(groupId),
+            status: "active",
+          }).map((message) => `Строка ${index + 1}: ${message}`),
+        );
+        if (problems.length > 0) return badRequest(problems);
+
+        const res = await gql<{ insert_student: { returning: { id: number }[] } }>(
+          `mutation BulkCreateStudents($objects: [student_insert_input!]!) {
+  insert_student(objects: $objects) { returning { id } }
+}`,
+          {
+            objects: students.map((student) => ({
+              name: student.name,
+              phone: student.phone,
+              group_id: groupId,
+              status: "active",
+            })),
+          },
+        );
+        if (res.errors) return NextResponse.json({ ok: false, errors: res.errors });
+        const count = res.data?.insert_student.returning.length ?? 0;
+        await writeAudit(sessionActor(session), {
+          action: "create",
+          entity,
+          summary: `Массовое добавление: студентов ${count}, группа #${groupId}`,
+          meta: { count, group_id: groupId },
+        });
+        return NextResponse.json({ ok: true, data: { count } });
+      }
+
+      case "graduate_group": {
+        if (entity !== "student") return badRequest(["Выпуск группы доступен только для студентов"]);
+        const groupId = Number(body.group_id);
+        const status = body.status === "graduated" ? "graduated" : body.status === "active" ? "active" : "";
+        if (!Number.isInteger(groupId) || groupId <= 0) return badRequest(["Выберите группу"]);
+        if (!status) return badRequest(["Недопустимый статус группы"]);
+
+        // Границу доступа задаёт role permission: DEAN_ADMIN увидит только
+        // группу своего деканата, чужая вернёт null как «не найдена».
+        const groupRes = await gql<{ item: { id: number; name: string } | null }>(
+          `query GroupForGraduation($id: Int!) {
+  item: study_group_by_pk(id: $id) { id name }
+}`,
+          { id: groupId },
+        );
+        if (groupRes.errors) return NextResponse.json({ ok: false, errors: groupRes.errors });
+        if (!groupRes.data?.item) return badRequest(["Группа не найдена"]);
+        const groupName = groupRes.data.item.name;
+
+        // Выпуск: группа -> graduated, её действующие студенты -> archived.
+        // Отметки посещаемости не трогаем — история остаётся полностью.
+        const res = await gql<{ update_study_group: { affected_rows: number } }>(
+          `mutation SetGroupStatus($id: Int!, $status: String!) {
+  update_study_group(where: { id: { _eq: $id } }, _set: { status: $status }) { affected_rows }
+}`,
+          { id: groupId, status },
+        );
+        if (res.errors) return NextResponse.json({ ok: false, errors: res.errors });
+
+        let archived = 0;
+        if (status === "graduated") {
+          const arch = await gql<{ update_student: { affected_rows: number } }>(
+            `mutation ArchiveGroupStudents($id: Int!) {
+  update_student(
+    where: { group_id: { _eq: $id }, status: { _eq: "active" } }
+    _set: { status: "archived" }
+  ) { affected_rows }
+}`,
+            { id: groupId },
+          );
+          if (arch.errors) return NextResponse.json({ ok: false, errors: arch.errors });
+          archived = arch.data?.update_student.affected_rows ?? 0;
+        }
+
+        // Возврат в работу возвращает только группу: студенты остаются в
+        // архиве, куратор восстанавливает нужных по одному.
+        await writeAudit(sessionActor(session), {
+          action: "update",
+          entity: "study_group",
+          entityId: groupId,
+          summary:
+            status === "graduated"
+              ? `Выпуск: группа «${groupName}» выпущена, студентов в архив — ${archived}`
+              : `Группа «${groupName}» возвращена в работу`,
+          meta: { group_id: groupId, group_status: status, students_archived: archived },
+        });
+        return NextResponse.json({ ok: true, data: { groupId, status, archived, name: groupName } });
+      }
+
       case "create": {
         // Проверки на сервере обязательны: клиентскую валидацию формы
         // можно обойти прямым POST-запросом в обход интерфейса.
@@ -318,13 +459,11 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
           );
         }
 
-        // Профиль и учётная запись преподавателя удаляются строго по порядку:
-        // сначала учётка, затем профиль. Порядок важен для DEAN_ADMIN — его
-        // право delete на app_user проверяется через связь teacher (свой
-        // преподаватель, ADR-001): после удаления строки профиля связь пуста
-        // и проверка не пройдёт, учётка осталась бы висеть. Каскад снимает
-        // технические строки (устройство, ключи, сессии).
+        // Сначала удаляем учётную запись: право DEAN_ADMIN на неё проверяется
+        // через ещё существующий профиль teacher (ADR-001). FK teacher → app_user
+        // каскадно удаляет профиль и технические строки вслед за учётной записью.
         // Учётная запись есть только у преподавателя; профиль студента самодостаточен.
+        let accountDeleted = false;
         if (cfg.userLinked) {
           const account = await gql<{ delete_app_user_by_pk?: { id: number } | null }>(
             `mutation Del($id: Int!) { delete_app_user_by_pk(id: $id) { id } }`,
@@ -347,20 +486,24 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
                 { status: 403 },
               );
             }
+          } else {
+            accountDeleted = true;
           }
         }
-        const profile = await gql<{ delete_teacher_by_pk?: Row | null; delete_student_by_pk?: Row | null }>(
-          buildDeleteMutation(cfg),
-          { id },
-        );
-        if (profile.errors) {
-          return NextResponse.json({
-            ok: false,
-            errors: [{ message: friendlyDeleteError(profile.errors) }],
-          });
-        }
-        if (!profile.data || (!profile.data.delete_teacher_by_pk && !profile.data.delete_student_by_pk)) {
-          return NextResponse.json({ ok: false, errors: [{ message: "Профиль не найден" }], status: 404 });
+        if (!accountDeleted) {
+          const profile = await gql<{ delete_teacher_by_pk?: Row | null; delete_student_by_pk?: Row | null }>(
+            buildDeleteMutation(cfg),
+            { id },
+          );
+          if (profile.errors) {
+            return NextResponse.json({
+              ok: false,
+              errors: [{ message: friendlyDeleteError(profile.errors) }],
+            });
+          }
+          if (!profile.data || (!profile.data.delete_teacher_by_pk && !profile.data.delete_student_by_pk)) {
+            return NextResponse.json({ ok: false, errors: [{ message: "Профиль не найден" }], status: 404 });
+          }
         }
         await writeAudit(sessionActor(session), {
           action: "delete",

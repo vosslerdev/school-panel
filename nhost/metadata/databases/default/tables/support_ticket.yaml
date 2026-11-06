@@ -5,9 +5,20 @@ object_relationships:
   - name: admin
     using:
       foreign_key_constraint_on: admin_id
+  - name: claimer
+    using:
+      foreign_key_constraint_on: claimed_by
   - name: user
     using:
       foreign_key_constraint_on: user_id
+array_relationships:
+  - name: messages
+    using:
+      foreign_key_constraint_on:
+        column: ticket_id
+        table:
+          name: support_ticket_message
+          schema: public
 insert_permissions:
   - role: ADMIN
     permission:

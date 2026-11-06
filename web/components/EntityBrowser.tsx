@@ -1,7 +1,8 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Copy, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, ListPlus, Pencil, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { BulkStudentsDialog, StudentOverview, type StudentStats } from "@/components/StudentRosterTools";
 import { toast } from "@/components/ui/toast";
 
 import { Badge } from "@/components/ui/badge";
@@ -115,6 +116,7 @@ function initials(name: string): string {
 // Вторая строка под названием: первая связь (группа/деканат/кафедра)
 // плюс краткое текстовое поле — например «ИВТ-21 · ауд. 214».
 function rowSubtitle(cfg: (typeof ENTITIES)[EntityKey], row: Row): string {
+  if (cfg.key === "student") return "";
   const parts: string[] = [];
   const ref = cfg.fields.find((f) => f.type === "select" && f.refEntity);
   if (ref?.refEntity) {
@@ -158,6 +160,10 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
   const [saving, setSaving] = useState(false);
 
   const [options, setOptions] = useState<Record<string, Option[]>>({});
+  const [studentStats, setStudentStats] = useState<StudentStats | null>(null);
+  const [statsLoading, setStatsLoading] = useState(entity === "student");
+  const [statsError, setStatsError] = useState("");
+  const [bulkCreating, setBulkCreating] = useState(false);
 
   const loadOptions = useCallback(
     async (ref: EntityKey) => {
@@ -188,9 +194,35 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
     setLoading(false);
   }, [entity, appliedSearch, page, filters]);
 
+  const loadStudentStats = useCallback(async () => {
+    if (entity !== "student") return;
+    setStatsLoading(true);
+    setStatsError("");
+    const res = await api<StudentStats>(entity, { action: "student_stats" });
+    if (res.errors) {
+      setStatsError(res.errors.map((e) => e.message).join("; "));
+    } else if (res.data) {
+      setStudentStats(res.data);
+    }
+    setStatsLoading(false);
+  }, [entity]);
+
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    void loadStudentStats();
+  }, [loadStudentStats]);
+
+  useEffect(() => {
+    if (entity !== "student") return;
+    const timer = window.setTimeout(() => {
+      setPage(0);
+      setAppliedSearch(search.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [entity, search]);
 
   useEffect(() => {
     const refs = new Set<EntityKey>();
@@ -307,6 +339,7 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
     toast({ message: creating ? "Запись создана" : "Изменения сохранены", state: "success" });
     closeForm();
     void load();
+    void loadStudentStats();
   };
 
   const remove = async (row: Row) => {
@@ -321,6 +354,7 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
     }
     toast({ message: `«${label}» удалено`, state: "success" });
     void load();
+    void loadStudentStats();
   };
 
   const cellValue = useCallback(
@@ -364,35 +398,83 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
       <header className="flex flex-wrap items-center gap-3">
         <div>
           <h1 className="text-xl font-semibold">{cfg.label}</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">Всего записей: {total}</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            {entity === "student" && (appliedSearch || Object.values(filters).some(Boolean)) ? "Найдено" : "Всего записей"}: {total}
+          </p>
         </div>
         <div className="flex-1" />
         <form
-          className="flex gap-2"
+          className={entity === "student" ? "flex min-w-0 flex-1 gap-2 sm:flex-none" : "flex gap-2"}
           onSubmit={(e) => {
             e.preventDefault();
             setPage(0);
-            setAppliedSearch(search);
+            setAppliedSearch(search.trim());
           }}
         >
-          <div className="relative">
+          <div className={`relative ${entity === "student" ? "w-full sm:w-72" : ""}`}>
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              className="w-56 pl-8"
-              placeholder="Поиск…"
+              className={`${entity === "student" ? "w-full pr-8" : "w-56"} pl-8`}
+              placeholder={entity === "student" ? "ФИО, группа или телефон" : "Поиск…"}
+              aria-label={entity === "student" ? "Поиск студентов" : "Поиск"}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+            {entity === "student" && search && (
+              <button
+                type="button"
+                aria-label="Очистить поиск"
+                className="absolute top-1/2 right-2 -translate-y-1/2 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => setSearch("")}
+              >
+                <X className="size-4" />
+              </button>
+            )}
           </div>
-          <Button type="submit" variant="outline">
-            Найти
-          </Button>
+          {entity !== "student" && (
+            <Button type="submit" variant="outline">
+              Найти
+            </Button>
+          )}
         </form>
-        <Button type="button" onClick={openCreate}>
-          <Plus data-icon="inline-start" />
-          Добавить
-        </Button>
+        {entity === "student" ? (
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={openCreate}>
+              <Plus data-icon="inline-start" />
+              Одного
+            </Button>
+            <Button type="button" onClick={() => setBulkCreating(true)}>
+              <ListPlus data-icon="inline-start" />
+              Добавить списком
+            </Button>
+          </div>
+        ) : (
+          <Button type="button" onClick={openCreate}>
+            <Plus data-icon="inline-start" />
+            Добавить
+          </Button>
+        )}
       </header>
+
+      {entity === "student" && (
+        <StudentOverview
+          stats={studentStats}
+          loading={statsLoading}
+          error={statsError}
+          selectedGroupId={filters.group_id ?? ""}
+          onRetry={() => void loadStudentStats()}
+          onRefresh={() => {
+            void loadStudentStats();
+            void load();
+          }}
+          onSelectGroup={(groupId) => {
+            setPage(0);
+            setSearch("");
+            setAppliedSearch("");
+            setFilters((prev) => ({ ...prev, group_id: groupId, status: "" }));
+          }}
+        />
+      )}
 
       {(cfg.filters?.length ?? 0) > 0 && (
         <div className="flex flex-wrap items-center gap-3">
@@ -457,7 +539,7 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
         </div>
       )}
 
-      <Card className="max-h-[calc(100vh-14rem)] overflow-y-auto py-0">
+      <Card className="max-h-[calc(100vh-14rem)] overflow-x-auto overflow-y-auto py-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -796,6 +878,17 @@ export function EntityBrowser({ entity }: { entity: EntityKey }) {
             </div>
           </form>
         </Card>
+      )}
+      {bulkCreating && entity === "student" && (
+        <BulkStudentsDialog
+          groups={options.group ?? []}
+          defaultGroupId={filters.group_id}
+          onClose={() => setBulkCreating(false)}
+          onCreated={() => {
+            void load();
+            void loadStudentStats();
+          }}
+        />
       )}
       <Dialog open={issued !== null} onOpenChange={(open) => !open && setIssued(null)}>
         <DialogContent>

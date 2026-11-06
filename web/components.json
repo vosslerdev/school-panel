@@ -28,6 +28,7 @@
         "Authorization": "Bearer ${KOBRA_TOKEN}"
       }
     },
-    "@calendarcn": "https://calendarcn.xyz/r/{name}.json"
+    "@calendarcn": "https://calendarcn.xyz/r/{name}.json",
+    "@panelui": "https://panelui.dev/r/web/{name}.json"
   }
 }

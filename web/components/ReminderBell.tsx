@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Bell, BellOff, CalendarClock, Check, Clock } from "lucide-react";
+import { Bell, BellOff, BellRing, CalendarClock, Check, Clock } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,18 +18,20 @@ import { Spinner } from "@/components/ui/spinner";
 import { useSoundCue } from "@/components/ui/sound";
 import { toast } from "@/components/ui/toast";
 import type { ReminderClass } from "@/lib/reminders";
+import type { Role } from "@/lib/jwt";
+import { useActiveTicketCount } from "@/hooks/use-active-ticket-count";
 
 // Напоминания о паре: колокольчик в шапке панели показывает ближайшие занятия,
-// счётчик — сколько из них начинается скоро. Фоновых задач у системы нет,
+// счётчик - сколько из них начинается скоро. Фоновых задач у системы нет,
 // поэтому напоминание приходит, пока панель открыта: список обновляется раз в
 // минуту. Если пользователь разрешил уведомления браузера, дополнительно
-// приходит системное уведомление, когда пара близко (порог — SOON_MIN).
+// приходит системное уведомление, когда пара близко (порог - SOON_MIN).
 //
 // ЧасЫ считаются по часам браузера: дата и время приходят с сервера «как есть».
 
 /** Через сколько минут пара считается «скоро». */
 const SOON_MIN = 60;
-/** Системное уведомление — когда осталось не больше этого. */
+/** Системное уведомление - когда осталось не больше этого. */
 const NOTIFY_MIN = 15;
 /** Как долго показываем ближайшие занятия. */
 const HORIZON_HOURS = 24;
@@ -62,7 +64,8 @@ function isToday(date: string): boolean {
   return date === today;
 }
 
-export function ReminderBell() {
+export function ReminderBell({ role }: { role: Role }) {
+  const activeTickets = useActiveTicketCount(role === "ADMIN" || role === "DEAN_ADMIN");
   const [items, setItems] = useState<ReminderClass[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
@@ -108,7 +111,7 @@ export function ReminderBell() {
           id: c.id,
           minutes,
           title: `${c.discipline.name} · ${c.discipline.group.name}`,
-          body: `${c.time_start.slice(0, 5)}–${c.time_end.slice(0, 5)}${c.room ? `, ауд. ${c.room}` : ""}`,
+          body: `${c.time_start.slice(0, 5)}-${c.time_end.slice(0, 5)}${c.room ? `, ауд. ${c.room}` : ""}`,
         };
       })
       .filter((c) => c.minutes <= HORIZON_HOURS * 60 && c.minutes > -60)
@@ -117,7 +120,7 @@ export function ReminderBell() {
 
   const startingSoon = soon.filter((c) => c.minutes >= 0 && c.minutes <= SOON_MIN).length;
 
-  // Звук и системное уведомление — один раз на каждую пару, когда она входит
+  // Звук и системное уведомление - один раз на каждую пару, когда она входит
   // в окно NOTIFY_MIN. Повторно тот же урок не пиликает после перезагрузки:
   // множество живёт в пределах одной вкладки.
   useEffect(() => {
@@ -127,7 +130,7 @@ export function ReminderBell() {
       notified.current.add(item.id);
       cue("notification");
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        new Notification("Скоро пара", { body: `${item.title} — ${item.body}` });
+        new Notification("Скоро пара", { body: `${item.title} - ${item.body}` });
       }
     }
     if (!greeted.current && soon.length > 0) greeted.current = true;
@@ -155,15 +158,17 @@ export function ReminderBell() {
           variant="ghost"
           size="icon"
           className="relative"
-          aria-label={
-            startingSoon > 0
-              ? `Напоминания: скоро ${startingSoon} ${plural(startingSoon, "пара", "пары", "пар")}`
-              : "Напоминания о парах"
-          }
+          aria-label={[
+            startingSoon > 0 ? `Скоро ${startingSoon} ${plural(startingSoon, "пара", "пары", "пар")}` : "",
+            activeTickets > 0 ? `активных обращений: ${activeTickets}` : "",
+          ].filter(Boolean).join(", ") || "Уведомления"}
         >
           {items === null && !failed ? <Spinner /> : <Bell className="size-4" />}
+          {activeTickets > 0 && (
+            <span className="absolute top-0 right-0 size-2 rounded-full bg-destructive" aria-hidden />
+          )}
           {startingSoon > 0 && (
-            <Badge className="absolute -top-1 -right-1 h-4 min-w-4 px-1 text-[10px] leading-none">
+            <Badge className={`absolute -top-1 ${activeTickets > 0 ? "-left-1" : "-right-1"} h-4 min-w-4 px-1 text-[10px] leading-none`}>
               {startingSoon}
             </Badge>
           )}
@@ -211,6 +216,22 @@ export function ReminderBell() {
               );
             })}
           </div>
+        )}
+
+        {(role === "ADMIN" || role === "DEAN_ADMIN") && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="flex items-center gap-2">
+              <BellRing className="size-3.5" />
+              Обращения
+              {activeTickets > 0 && <span className="ml-auto size-2 rounded-full bg-destructive" aria-hidden />}
+            </DropdownMenuLabel>
+            <DropdownMenuItem asChild>
+              <Link href="/alerts">
+                {activeTickets > 0 ? `Активных обращений: ${activeTickets}` : "Активных обращений нет"}
+              </Link>
+            </DropdownMenuItem>
+          </>
         )}
 
         {permission !== "granted" && permission !== "unsupported" && (

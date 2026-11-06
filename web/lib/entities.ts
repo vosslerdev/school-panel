@@ -238,8 +238,11 @@ export function buildWhere(cfg: EntityConfig, params: ListParams): BoolExp {
 
   const q = params.search?.trim();
   if (q) {
-    const ilike = { _ilike: `%${q}%` };
-    const alternatives = cfg.searchFields.map((f) => ({ [f]: ilike }));
+    const ilike = { _ilike: `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%` };
+    const alternatives: BoolExp[] = cfg.searchFields.map((f) => ({ [f]: ilike }));
+    if (cfg.key === "student") {
+      alternatives.push({ phone: ilike }, { group: { name: ilike } });
+    }
     clauses.push(alternatives.length === 1 ? alternatives[0] : { _or: alternatives });
   }
 

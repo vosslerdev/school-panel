@@ -16,7 +16,7 @@ import urllib.request
 TABLES = [
     "app_user", "audit_log", "auth_session", "class", "deanery", "department",
     "device", "device_invitation", "device_nonce", "discipline", "discipline_teacher",
-    "status", "student", "study_group", "support_ticket", "teacher",
+    "status", "student", "study_group", "support_ticket", "support_ticket_message", "teacher",
     "teacher_login_key",
 ]
 

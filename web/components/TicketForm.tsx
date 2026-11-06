@@ -1,15 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { LifeBuoy, Loader2, MessageSquarePlus, Send } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { LifeBuoy, RefreshCw } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
+import { CreateTicketButton } from "@/components/CreateTicketButton";
+import { TicketConversation } from "@/components/TicketConversation";
 import type { Ticket } from "@/lib/tickets-shared";
 
 const STATUS_LABEL: Record<Ticket["status"], string> = {
@@ -43,117 +43,121 @@ async function ticketsApi<T>(payload: Record<string, unknown>): Promise<{ data?:
   return res.json();
 }
 
-/** «Помощь → Создать тикет»: пользователь пишет обращение и видит ответы. */
 export function TicketForm() {
-  const [subject, setSubject] = useState("");
-  const [body, setBody] = useState("");
-  const [saving, setSaving] = useState(false);
+  const pathname = usePathname();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const selectedId = Number(searchParams.get("ticket"));
   const [items, setItems] = useState<Ticket[] | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [replies, setReplies] = useState<Record<number, string>>({});
+  const [replying, setReplying] = useState<number | null>(null);
 
-  const submit = async () => {
-    setSaving(true);
-    const res = await ticketsApi<{ ticket: Ticket }>({ action: "create", subject, body });
-    setSaving(false);
+  const load = useCallback(async (notify = true) => {
+    const res = await ticketsApi<{ items: Ticket[] }>({ action: "list" });
     if (res.errors) {
-      toast({ message: "Не удалось отправить", state: "error", description: res.errors.map((e) => e.message).join("; ") });
+      const message = res.errors.map((e) => e.message).join("; ");
+      setLoadError(message);
+      if (notify) toast({ message, state: "error" });
       return;
     }
-    setSubject("");
-    setBody("");
-    toast({ message: "Тикет отправлен администратору", state: "success" });
+    setLoadError("");
+    setItems(res.data?.items ?? []);
+  }, []);
+
+  useEffect(() => {
+    void load();
+    // Realtime (SSE-мост) присылает "tickets-changed" сразу после чужой реплики;
+    // редкий опрос остаётся страховкой на случай недоступности стрима
+    const onTicketsChanged = () => void load(false);
+    window.addEventListener("tickets-changed", onTicketsChanged);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load(false);
+    }, 15000);
+    return () => {
+      window.removeEventListener("tickets-changed", onTicketsChanged);
+      window.clearInterval(timer);
+    };
+  }, [load]);
+
+  const reply = async (ticketId: number) => {
+    setReplying(ticketId);
+    const res = await ticketsApi({ action: "reply", id: ticketId, body: replies[ticketId] ?? "" });
+    setReplying(null);
+    if (res.errors) {
+      toast({ message: "Не удалось отправить сообщение", state: "error", description: res.errors.map((e) => e.message).join("; ") });
+      return;
+    }
+    setReplies((current) => ({ ...current, [ticketId]: "" }));
+    toast({ message: "Сообщение отправлено", state: "success" });
+    window.dispatchEvent(new Event("tickets-changed"));
     void load();
   };
 
-  const load = async () => {
-    const res = await ticketsApi<{ items: Ticket[] }>({ action: "list" });
-    if (res.errors) {
-      toast({ message: res.errors.map((e) => e.message).join("; "), state: "error" });
-      return;
-    }
-    setItems(res.data?.items ?? []);
-  };
+  const selected = items?.find((ticket) => ticket.id === selectedId) ?? items?.[0];
+  const selectTicket = (id: number) => router.push(`${pathname}?ticket=${id}`);
 
   return (
-    <div className="grid gap-4">
-      <Card>
-        <CardHeader>
-          <div>
-            <CardTitle className="text-base">Создать тикет</CardTitle>
-            <CardDescription>
-              Опишите проблему — обращение попадёт администратору в раздел «Алерты», ответ увидите здесь.
-            </CardDescription>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <header className="flex flex-row flex-wrap items-start justify-between gap-3 pb-4">
+        <div>
+          <h1 className="text-base font-semibold">Мои обращения</h1>
+          <p className="text-sm text-muted-foreground">Тикеты находятся в отдельном списке справа. Переписка обновляется автоматически.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="md:hidden"><CreateTicketButton onCreated={(ticket) => selectTicket(ticket.id)} /></div>
+          <Button type="button" variant="outline" size="sm" onClick={() => void load()}>
+            <RefreshCw data-icon="inline-start" /> Обновить
+          </Button>
+        </div>
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col">
+        {loadError && (
+          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive" role="alert">
+            <span className="flex-1">Не удалось загрузить обращения: {loadError}</span>
+            <Button type="button" variant="outline" size="sm" onClick={() => void load()}>Повторить</Button>
           </div>
-        </CardHeader>
-        <CardContent className="grid gap-3">
-          <div className="grid gap-1.5">
-            <Label htmlFor="tk-subject">
-              <MessageSquarePlus className="size-3.5" /> Тема
-            </Label>
-            <Input
-              id="tk-subject"
-              value={subject}
-              maxLength={200}
-              placeholder="Например: не открывается календарь"
-              onChange={(e) => setSubject(e.target.value)}
-            />
+        )}
+        {items === null ? (
+          !loadError && <Skeleton className="h-[62vh] w-full rounded-xl" />
+        ) : items.length === 0 ? (
+          <div className="grid justify-items-center gap-3 rounded-xl border border-dashed px-4 py-10 text-center">
+            <LifeBuoy className="size-6 text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Обращений пока нет. Создайте тикет в списке справа.</p>
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="tk-body">Что случилось</Label>
-            <Textarea
-              id="tk-body"
-              rows={5}
-              value={body}
-              maxLength={4000}
-              placeholder="Опишите шаги, которые привели к проблеме"
-              onChange={(e) => setBody(e.target.value)}
-            />
-          </div>
-          <div>
-            <Button type="button" disabled={saving || !subject.trim() || !body.trim()} onClick={() => void submit()}>
-              {saving ? <Loader2 className="animate-spin" /> : <Send />} Отправить
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+        ) : selected && (
+          <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-4" aria-label={`Обращение ${selected.subject}`}>
+            <select
+              aria-label="Выбрать тикет"
+              className="h-9 w-full rounded-md border bg-background px-3 text-sm md:hidden"
+              value={selected.id}
+              onChange={(event) => selectTicket(Number(event.target.value))}
+            >
+              {items.map((ticket) => <option key={ticket.id} value={ticket.id}>{ticket.subject}</option>)}
+            </select>
 
-      <Card>
-        <CardHeader>
-          <div>
-            <CardTitle className="text-base">Мои обращения</CardTitle>
-            <CardDescription>Ответ администратора приходит в этот список</CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent className="grid gap-3">
-          {items === null ? (
-            <p className="text-sm text-muted-foreground">Загружаем…</p>
-          ) : items.length === 0 ? (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <LifeBuoy className="size-4" /> Обращений пока нет — начните с формы выше.
-            </p>
-          ) : (
-            items.map((t) => (
-              <div key={t.id} className="grid gap-2 rounded-lg border p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium">{t.subject}</span>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={STATUS_VARIANT[t.status]}>{STATUS_LABEL[t.status]}</Badge>
-                    <span className="text-xs text-muted-foreground">{fmt(t.createdAt)}</span>
-                  </div>
-                </div>
-                <p className="text-sm whitespace-pre-wrap">{t.body}</p>
-                {t.adminReply && (
-                  <div className="rounded-md bg-muted/60 p-2.5 text-sm">
-                    <div className="mb-1 text-xs font-medium text-muted-foreground">
-                      Ответ администратора · {fmt(t.updatedAt)}
-                    </div>
-                    <p className="whitespace-pre-wrap">{t.adminReply}</p>
-                  </div>
-                )}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-4">
+              <div>
+                <h2 className="text-lg font-semibold tracking-tight break-words">{selected.subject}</h2>
+                <time className="text-xs text-muted-foreground" dateTime={selected.createdAt}>{fmt(selected.createdAt)}</time>
               </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
+              <Badge variant={STATUS_VARIANT[selected.status]}>{STATUS_LABEL[selected.status]}</Badge>
+            </div>
+
+            <TicketConversation
+              ticket={selected}
+              initialOwn
+              fill
+              inputId={selected.status === "resolved" ? undefined : `ticket-reply-${selected.id}`}
+              value={replies[selected.id] ?? ""}
+              sending={replying === selected.id}
+              placeholder="Уточните детали или напишите администратору"
+              onValueChange={selected.status === "resolved" ? undefined : (value) => setReplies((current) => ({ ...current, [selected.id]: value }))}
+              onSend={selected.status === "resolved" ? undefined : () => void reply(selected.id)}
+            />
+          </section>
+        )}
+      </div>
     </div>
   );
 }

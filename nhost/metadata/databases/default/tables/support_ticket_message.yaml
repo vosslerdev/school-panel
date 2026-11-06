@@ -1,0 +1,85 @@
+table:
+  name: support_ticket_message
+  schema: public
+object_relationships:
+  - name: ticket
+    using:
+      foreign_key_constraint_on: ticket_id
+  - name: user
+    using:
+      foreign_key_constraint_on: user_id
+insert_permissions:
+  - role: ADMIN
+    permission:
+      check: {}
+      columns: "*"
+  - role: DEAN_ADMIN
+    permission:
+      check:
+        _and:
+          - ticket:
+              user:
+                _or:
+                  - teacher:
+                      department:
+                        deanery_id:
+                          _eq: X-Hasura-Deanery-Id
+                  - deanery_id:
+                      _eq: X-Hasura-Deanery-Id
+          - user_id:
+              _eq: X-Hasura-User-Id
+      columns:
+        - ticket_id
+        - user_id
+        - body
+  - role: TEACHER
+    permission:
+      check:
+        _and:
+          - ticket:
+              user_id:
+                _eq: X-Hasura-User-Id
+          - user_id:
+              _eq: X-Hasura-User-Id
+      columns:
+        - ticket_id
+        - user_id
+        - body
+select_permissions:
+  - role: ADMIN
+    permission:
+      columns: "*"
+      filter: {}
+      allow_aggregations: true
+  - role: DEAN_ADMIN
+    permission:
+      columns: "*"
+      filter:
+        ticket:
+          user:
+            _or:
+              - teacher:
+                  department:
+                    deanery_id:
+                      _eq: X-Hasura-Deanery-Id
+              - deanery_id:
+                  _eq: X-Hasura-Deanery-Id
+      allow_aggregations: true
+  - role: TEACHER
+    permission:
+      columns: "*"
+      filter:
+        ticket:
+          user_id:
+            _eq: X-Hasura-User-Id
+      allow_aggregations: true
+update_permissions:
+  - role: ADMIN
+    permission:
+      columns: "*"
+      filter: {}
+      check: {}
+delete_permissions:
+  - role: ADMIN
+    permission:
+      filter: {}

@@ -44,9 +44,14 @@ RELATIONSHIPS = [
     # ключи входа: чей ключ — в админском списке ключей; created_by остаётся
     # колонкой (relationship нельзя назвать именем существующей колонки)
     ("object", "teacher_login_key", "teacher", {"foreign_key_constraint_on": "teacher_id"}),
-    # тикет поддержки: кто автор и кто ответил (страницы «Помощь» и «Алерты»)
+    # тикет поддержки: кто автор, кто ответил и кто первым взял в работу
+    # (claimed_by фиксируется один раз; admin_id — последний действовавший)
     ("object", "support_ticket", "user", {"foreign_key_constraint_on": "user_id"}),
     ("object", "support_ticket", "admin", {"foreign_key_constraint_on": "admin_id"}),
+    ("object", "support_ticket", "claimer", {"foreign_key_constraint_on": "claimed_by"}),
+    ("object", "support_ticket_message", "ticket", {"foreign_key_constraint_on": "ticket_id"}),
+    ("object", "support_ticket_message", "user", {"foreign_key_constraint_on": "user_id"}),
+    ("array", "support_ticket", "messages", {"foreign_key_constraint_on": {"table": {"schema": "public", "name": "support_ticket_message"}, "columns": ["ticket_id"]}}),
     # журнал действий: кто совершил запись (в админском журнале)
     ("object", "audit_log", "actor", {"foreign_key_constraint_on": "actor_id"}),
     # user -> профиль: FK на стороне профиля, нужна ручная конфигурация.

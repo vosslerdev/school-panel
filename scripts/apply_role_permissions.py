@@ -133,9 +133,13 @@ TEACHER_WRITE += [
 # администратора приезжает обновлением строки — прав на update нет.
 TEACHER += [
     ("support_ticket", "select", {"user_id": ME}),
+    ("support_ticket_message", "select", {"ticket": {"user_id": ME}}),
 ]
 TEACHER_WRITE += [
     ("support_ticket", "insert", {"user_id": ME}, ["user_id", "subject", "body"]),
+    ("support_ticket_message", "insert", {
+        "_and": [{"ticket": {"user_id": ME}}, {"user_id": ME}],
+    }, ["ticket_id", "user_id", "body"]),
 ]
 
 # ---------- DEAN_ADMIN (ADR docs/adr/001-dean-admin-role.md) ----------
@@ -184,6 +188,7 @@ DEAN_ADMIN = [
     # полные отчёты: все отметки студентов деканата
     ("status", "select", SGD),
     ("support_ticket", "select", {"user": DU}),
+    ("support_ticket_message", "select", {"ticket": {"user": DU}}),
     # журнал действий учётных записей деканата; строки без доказуемой
     # принадлежности к деканату скрыты (fail closed)
     ("audit_log", "select", {"actor": DU}),
@@ -240,6 +245,9 @@ DEAN_ADMIN_WRITE = [
     # тикеты: создать свой, ответить пользователям своего деканата
     ("support_ticket", "insert", {"user_id": ME}, ["user_id", "subject", "body"]),
     ("support_ticket", "update", {"user": DU}),
+    ("support_ticket_message", "insert", {
+        "_and": [{"ticket": {"user": DU}}, {"user_id": ME}],
+    }, ["ticket_id", "user_id", "body"]),
 ]
 
 # ---------- STUDENT ----------

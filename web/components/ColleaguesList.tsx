@@ -8,7 +8,7 @@ import { CurrentDateTime } from "@/components/CurrentDateTime";
 import { UserProfileDialog } from "@/components/UserProfileDialog";
 import type { Colleague, ProfileCard } from "@/lib/teacher";
 
-/** Клик по самой карточке человека открывает подробную визитку — то же окно,
+/** Клик по самой карточке человека открывает подробную визитку - то же окно,
  *  что у администратора на «Все пользователях». Вложенные кнопки и ссылки
  *  (телефон, «читать целиком») остаются отдельными действиями. */
 function personClickProps(open: () => void) {
@@ -32,12 +32,12 @@ function stop(e: React.SyntheticEvent) {
 }
 
 /** Аватар человека: квадрат с волосяной рамкой, как в профиле;
- *  без фото — инициалы на тихой подложке. */
+ *  без фото - инициалы на тихой подложке. */
 function ColleagueAvatar({ person, small = false }: { person: Colleague; small?: boolean }) {
   return (
     <span className={`coll-avatar${small ? " coll-avatar--sm" : ""}`} aria-hidden>
       {person.avatar ? (
-        // аватар отдаёт /api/avatar — фиксированный квадрат с обрезкой
+        // аватар отдаёт /api/avatar - фиксированный квадрат с обрезкой
         // eslint-disable-next-line @next/next/no-img-element
         <img src={person.avatar} alt="" />
       ) : (
@@ -47,7 +47,7 @@ function ColleagueAvatar({ person, small = false }: { person: Colleague; small?:
   );
 }
 
-/** Роль администратора — пастельная метка вместо плотной плашки. */
+/** Роль администратора - пастельная метка вместо плотной плашки. */
 function AdminPill({ kind }: { kind: "ADMIN" | "DEAN_ADMIN" }) {
   return <span className="coll-pill">{kind === "DEAN_ADMIN" ? "админ деканата" : "админ"}</span>;
 }
@@ -202,8 +202,8 @@ function PersonRow({
   );
 }
 
-/** Список коллег: поиск и постраничность — на сервере, вид (плитка/список)
- *  и раскрытие карточек — на клиенте. */
+/** Список коллег: поиск и постраничность - на сервере, вид (плитка/список)
+ *  и раскрытие карточек - на клиенте. */
 export function ColleaguesList({
   items,
   total,
@@ -250,7 +250,7 @@ export function ColleaguesList({
             <h1 className="dash-header__title">Коллеги</h1>
             <p className="dash-header__sub">
               {total
-                ? `${total} ${plural(total, "человек", "человека", "человек")} — визитки, контакты и пожелания к подаркам.`
+                ? `${total} ${plural(total, "человек", "человека", "человек")} - визитки, контакты и пожелания к подаркам.`
                 : "Других сотрудников пока нет."}
             </p>
           </div>
@@ -325,7 +325,7 @@ export function ColleaguesList({
 
       {total > 0 && (
         <p className="pf-note">
-          Клик по карточке открывает подробную визитку. Данные профиля видны всем сотрудникам —
+          Клик по карточке открывает подробную визитку. Данные профиля видны всем сотрудникам -
           учитывайте это, заполняя «о себе» и подарки.
         </p>
       )}

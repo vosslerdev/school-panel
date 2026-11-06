@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Сервис временно недоступен — 503</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f7f6f3;
+      --surface: #ffffff;
+      --ink: #2f3437;
+      --muted: #787774;
+      --line: #eaeaea;
+      --accent: #9f2f2d;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #171716;
+        --surface: #212120;
+        --ink: #f3f2ef;
+        --muted: #aaa8a2;
+        --line: #3a3937;
+        --accent: #e38d88;
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    main {
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      padding: 32px 20px;
+    }
+
+    section {
+      width: min(100%, 600px);
+      text-align: center;
+    }
+
+    .code {
+      width: 100%;
+      height: 240px;
+      margin-bottom: 20px;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(26px, 5vw, 34px);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+    }
+
+    p {
+      max-width: 440px;
+      margin: 16px auto 0;
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 1.6;
+    }
+
+    button {
+      min-height: 42px;
+      margin-top: 28px;
+      padding: 0 18px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--ink);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 160ms ease, transform 160ms ease;
+    }
+
+    button:hover { background: var(--bg); }
+    button:active { transform: scale(0.98); }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+    @media (max-width: 480px) {
+      .code { height: 170px; }
+      p { font-size: 15px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      button { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section aria-labelledby="error-title">
+      <div class="code">
+        <canvas id="error-code" role="img" aria-label="Ошибка 503, сервис временно недоступен">503</canvas>
+      </div>
+      <h1 id="error-title">Сервис временно недоступен</h1>
+      <p>Сервер не смог завершить запрос. Подождите немного и повторите попытку.</p>
+      <button id="retry" type="button">Повторить запрос</button>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const canvas = document.getElementById("error-code");
+      const context = canvas.getContext("2d");
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const glyphs = {
+        "0": [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+        "3": ["####.", "....#", "....#", ".###.", "....#", "....#", "####."],
+        "5": ["#####", "#....", "####.", "....#", "....#", "....#", "####."]
+      };
+
+      let particles = [];
+      let centres = [];
+      let active = -1;
+      let frame = 0;
+      let previousTime = 0;
+
+      function seeded(value) {
+        const x = Math.sin(value * 12.9898) * 43758.5453;
+        return x - Math.floor(x);
+      }
+
+      function draw() {
+        const width = canvas.clientWidth;
+        const height = canvas.clientHeight;
+        const styles = getComputedStyle(document.documentElement);
+        const ink = styles.getPropertyValue("--ink").trim();
+        const accent = styles.getPropertyValue("--accent").trim();
+        context.clearRect(0, 0, width, height);
+
+        for (const particle of particles) {
+          context.globalAlpha = particle.alpha;
+          context.fillStyle = particle.digit === active ? accent : ink;
+          context.beginPath();
+          if (particle.square) {
+            context.fillRect(particle.x - particle.radius, particle.y - particle.radius, particle.radius * 2, particle.radius * 2);
+          } else {
+            context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+            context.fill();
+          }
+        }
+        context.globalAlpha = 1;
+      }
+
+      function build() {
+        const rect = canvas.getBoundingClientRect();
+        const ratio = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(rect.width * ratio);
+        canvas.height = Math.round(rect.height * ratio);
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+        const pitch = Math.min(rect.width / 63, rect.height / 29);
+        const startX = (rect.width - 57 * pitch) / 2;
+        const startY = (rect.height - 21 * pitch) / 2;
+        particles = [];
+        centres = [];
+
+        "503".split("").forEach((character, digit) => {
+          const glyph = glyphs[character];
+          centres.push({ x: startX + (digit * 21 + 7.5) * pitch, y: startY + 10.5 * pitch });
+          glyph.forEach((row, y) => {
+            row.split("").forEach((cell, x) => {
+              if (cell !== "#") return;
+              for (let sy = 0; sy < 3; sy += 1) {
+                for (let sx = 0; sx < 3; sx += 1) {
+                  const seed = seeded((digit + 1) * 10000 + y * 700 + x * 100 + sy * 10 + sx);
+                  const hx = startX + (digit * 21 + x * 3 + sx + 0.5) * pitch;
+                  const hy = startY + (y * 3 + sy + 0.5) * pitch;
+                  particles.push({
+                    digit,
+                    hx,
+                    hy,
+                    x: hx,
+                    y: hy,
+                    tx: hx,
+                    ty: hy,
+                    vx: 0,
+                    vy: 0,
+                    radius: pitch * (0.22 + seed * 0.11),
+                    alpha: 0.26 + seed * 0.34,
+                    square: seed < 0.25,
+                    seed
+                  });
+                }
+              }
+            });
+          });
+        });
+        draw();
+      }
+
+      function requestFrame() {
+        if (!frame) frame = requestAnimationFrame(update);
+      }
+
+      function update(time) {
+        const dt = Math.min((time - (previousTime || time)) / 1000, 0.033);
+        previousTime = time;
+        let moving = false;
+
+        for (const particle of particles) {
+          const dx = particle.tx - particle.x;
+          const dy = particle.ty - particle.y;
+          particle.vx += dx * 70 * dt;
+          particle.vy += dy * 70 * dt;
+          const damping = Math.exp(-8 * dt);
+          particle.vx *= damping;
+          particle.vy *= damping;
+          particle.x += particle.vx * dt;
+          particle.y += particle.vy * dt;
+          if (Math.abs(dx) + Math.abs(dy) + Math.abs(particle.vx) + Math.abs(particle.vy) > 0.15) moving = true;
+        }
+
+        draw();
+        if (moving) frame = requestAnimationFrame(update);
+        else frame = 0;
+      }
+
+      function release() {
+        active = -1;
+        for (const particle of particles) {
+          particle.tx = particle.hx;
+          particle.ty = particle.hy;
+        }
+        requestFrame();
+      }
+
+      function onPointer(event) {
+        if (reducedMotion.matches) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        let nearest = -1;
+        let distance = Infinity;
+
+        centres.forEach((centre, index) => {
+          const current = Math.hypot(x - centre.x, y - centre.y);
+          if (current < distance) {
+            distance = current;
+            nearest = index;
+          }
+        });
+
+        if (distance > rect.width / 9) {
+          if (active !== -1) release();
+          return;
+        }
+        if (nearest === active) return;
+
+        active = nearest;
+        for (const particle of particles) {
+          if (particle.digit !== active) {
+            particle.tx = particle.hx;
+            particle.ty = particle.hy;
+            continue;
+          }
+          const angle = Math.atan2(particle.hy - y, particle.hx - x) + (particle.seed - 0.5) * 1.4;
+          const distanceFromHome = rect.width / 45 * (2 + particle.seed * 5);
+          particle.tx = particle.hx + Math.cos(angle) * distanceFromHome;
+          particle.ty = particle.hy + Math.sin(angle) * distanceFromHome;
+          particle.vx += Math.cos(angle) * distanceFromHome * 4;
+          particle.vy += Math.sin(angle) * distanceFromHome * 4;
+        }
+        requestFrame();
+      }
+
+      document.getElementById("retry").addEventListener("click", () => window.location.reload());
+      window.addEventListener("resize", build, { passive: true });
+      window.addEventListener("pointermove", onPointer, { passive: true });
+      window.addEventListener("blur", release);
+      document.documentElement.addEventListener("pointerleave", release);
+      build();
+    })();
+  </script>
+</body>
+</html>

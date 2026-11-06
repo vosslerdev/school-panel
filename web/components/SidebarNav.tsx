@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Activity,
+  Archive,
   BellRing,
   BookMarked,
   BookOpen,
@@ -44,6 +45,7 @@ import {
 import { SidebarCalendar } from "@/components/SidebarCalendar";
 import { UserMenu } from "@/components/UserMenu";
 import { Role } from "@/lib/jwt";
+import { useActiveTicketCount } from "@/hooks/use-active-ticket-count";
 
 export interface SessionUser {
   email: string;
@@ -87,6 +89,7 @@ const NAV: NavGroup[] = [
       { href: "/teacher/subjects", label: "Предметы", icon: BookOpen },
       { href: "/teacher/students", label: "Студенты", icon: Users },
       { href: "/teacher/curator", label: "Кураторство", icon: UserPlus },
+      { href: "/teacher/archive", label: "Архив", icon: Archive },
       { href: "/teacher/colleagues", label: "Коллеги", icon: UsersRound },
     ],
   },
@@ -171,6 +174,7 @@ export function SidebarNav({
   ...props
 }: { role: Role; user: SessionUser } & React.ComponentProps<typeof Sidebar>) {
   const pathname = usePathname();
+  const activeTickets = useActiveTicketCount(role === "ADMIN" || role === "DEAN_ADMIN");
 
   return (
     <Sidebar collapsible="icon" {...props}>
@@ -210,6 +214,14 @@ export function SidebarNav({
                         <Link href={item.href}>
                           <item.icon />
                           <span>{item.label}</span>
+                          {item.href === "/alerts" && activeTickets > 0 && (
+                            <span
+                              role="img"
+                              aria-label={`Активных обращений: ${activeTickets}`}
+                              title={`Активных обращений: ${activeTickets}`}
+                              className="ml-auto size-2 shrink-0 rounded-full bg-destructive group-data-[collapsible=icon]:hidden"
+                            />
+                          )}
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>

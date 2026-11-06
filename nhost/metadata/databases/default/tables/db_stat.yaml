@@ -1,0 +1,9 @@
+table:
+  name: db_stat
+  schema: public
+select_permissions:
+  - role: ADMIN
+    permission:
+      columns: "*"
+      filter: {}
+      allow_aggregations: true

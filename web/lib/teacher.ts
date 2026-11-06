@@ -1120,14 +1120,18 @@ export async function getGroupsOverview(
   // По умолчанию выпущенные группы и студенты в архиве скрыты: списки
   // остаются читаемыми спустя годы. Данные и отметки не удаляются —
   // с флагом includeArchived отчёты показывают всё (P2.2, история).
-  const groupWhere = opts.includeArchived ? "" : `(where: { status: { _neq: "graduated" } })`;
+  // Аргументы — одной скобочной группой: `field(...) (...)` GraphQL не
+  // разбирает («Expected Name, found (»).
+  const groupArgs = opts.includeArchived
+    ? `(order_by: { name: asc })`
+    : `(where: { status: { _neq: "graduated" } }, order_by: { name: asc })`;
   const studentArgs = opts.includeArchived
     ? `(order_by: { name: asc })`
     : `(where: { status: { _neq: "archived" } }, order_by: { name: asc })`;
   const g = await must<{ items: GroupsOverview["groups"] }>(
     await run(
       `query G {
-  items: study_group${groupWhere} (order_by: { name: asc }) {
+  items: study_group${groupArgs} {
     id name year status
     students${studentArgs} { id name status }
   }

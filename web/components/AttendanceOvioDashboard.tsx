@@ -2,7 +2,7 @@ import { ActivityFeed } from "@/components/ActivityFeed";
 import { BundleSize } from "@/components/ovio/bundle-size/bundle-size";
 import { Changelog, type Release } from "@/components/ovio/changelog/changelog";
 import { ContributionGraph } from "@/components/ovio/contribution-graph/contribution-graph";
-import { NpmDownloads } from "@/components/ovio/npm-downloads/npm-downloads";
+import { WeeklyClassesKpi } from "@/components/WeeklyClassesKpi";
 import { StarHistory } from "@/components/ovio/star-history/star-history";
 import { TopContributors } from "@/components/ovio/top-contributors/top-contributors";
 import type { TimelineEvent } from "@/components/ovio/timeline/timeline";
@@ -33,7 +33,7 @@ export function AttendanceOvioDashboard({
           <BundleSize packageName="Занятия по месяцам" versions={data.months} />
         </div>
         <div className="ovio-widget ovio-widget--weeks">
-          <NpmDownloads packageName="Занятия" data={data.weeks} weeks={12} />
+          <WeeklyClassesKpi weeks={data.weeks} />
         </div>
         <div className="ovio-widget ovio-widget--ranking">
           <TopContributors contributors={data.contributors} repo={rankingLabel} defaultPeriod="90d" limit={4} />

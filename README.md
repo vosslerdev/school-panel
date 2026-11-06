@@ -13,6 +13,7 @@ This README is a developer guide to the current repository: architecture, local 
 - Subject management and read-only absence reports by subject and group.
 - Reports across all academic groups and all student absences, including other teachers' classes.
 - Curator tools for assigned groups: add, edit, archive, and restore students.
+- Read-only archive of graduated groups with each student's full absence history.
 - Profile, colleagues, reminders, knowledge base, and support tickets.
 - Excel/CSV report export and printable attendance registers.
 
@@ -42,9 +43,11 @@ This README is a developer guide to the current repository: architecture, local 
 - **Mobile:** Expo 57, React Native, React Navigation, and Expo SecureStore.
 - **Identity:** Local email/password and teacher access-key authentication, with optional Zitadel OIDC SSO.
 - **Files:** RustFS S3-compatible storage for avatars, with a local filesystem fallback.
+- **Realtime:** Server-sent events from the BFF (`GET /api/tickets/stream`) deliver instant support-ticket updates; there is no separate realtime service (ADR-003).
 
 ```text
 Browser ── cookies/JWT ──> Next.js BFF ── Bearer JWT ──> Constellation ──> PostgreSQL
+Browser <── SSE (ticket events) ── Next.js BFF
 Mobile  ── Ed25519 + nonce ──> Next.js BFF ── scoped request ──> Constellation
 
 Hasura ── authors metadata and permissions ──> shared PostgreSQL metadata
@@ -194,7 +197,7 @@ SSO matches users by exact email against an existing application account; it doe
 - `/departments`, `/deaneries` — organizational structure.
 - `/admin/import` — Excel schedule import.
 - `/workspace`, `/calendar`, `/planning`, `/absences` — teacher dashboard and class workflows.
-- `/teacher/subjects`, `/teacher/students`, `/teacher/curator` — teacher reports and curation.
+- `/teacher/subjects`, `/teacher/students`, `/teacher/curator`, `/teacher/archive` — teacher reports, curation, and the graduated-groups archive.
 - `/admin/users`, `/access-keys`, `/admin/devices` — accounts and access management.
 - `/admin/audit`, `/alerts` — audit log and support alerts.
 - `/teacher/profile`, `/help` — personal profile and knowledge base.
@@ -261,7 +264,7 @@ The pre-commit hook and GitHub Actions run `pnpm check` for the web client. Ther
 
 ## Current development status
 
-- The web package version is `1.63.0`.
+- The web package version is `1.93.20`.
 - The main teacher and global-administrator workflows are implemented.
 - The `DEAN_ADMIN` role is under active implementation on the `feat/dean-admin-role` branch. It includes deanery-scoped academic administration, own profile, users, alerts, audit, devices, access keys, accounts, scoped Excel import, and creation of deanery administrators.
 - Deanery assignment on groups is temporarily nullable during migration. The second phase must make it mandatory after existing groups are assigned.

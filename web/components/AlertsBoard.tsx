@@ -1,17 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BellRing, Loader2, RefreshCw } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { BellRing, CheckCircle2, MoreHorizontal, PlayCircle, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { CreateTicketButton } from "@/components/CreateTicketButton";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { TICKET_STATUS_LABEL, type Ticket, type TicketStatus } from "@/lib/tickets-shared";
+import { Menu } from "@/components/panelui/menu";
+import { Skeleton } from "@/components/ui/skeleton";
+import { TicketConversation } from "@/components/TicketConversation";
+import type { Role } from "@/lib/jwt";
+import { TICKET_STATUS_LABEL, ticketElapsed, type Ticket, type TicketStatus } from "@/lib/tickets-shared";
 
 const STATUS_VARIANT: Record<TicketStatus, "default" | "secondary" | "outline"> = {
   new: "default",
@@ -38,24 +40,44 @@ async function adminApi<T>(payload: Record<string, unknown>): Promise<{ data?: T
   return res.json();
 }
 
-/** «Алерты»: обращения преподавателей — ответить, взять в работу, закрыть. */
-export function AlertsBoard() {
-  const [items, setItems] = useState<Ticket[]>([]);
-  const [status, setStatus] = useState<TicketStatus | "ALL">("ALL");
+export function AlertsBoard({ role }: { role: Role }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const rawStatus = searchParams.get("status");
+  const status: TicketStatus | "ALL" = ["new", "in_progress", "resolved"].includes(rawStatus ?? "")
+    ? rawStatus as TicketStatus
+    : "ALL";
+  const selectedId = Number(searchParams.get("ticket"));
+  const [items, setItems] = useState<Ticket[] | null>(null);
   const [replies, setReplies] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState<number | null>(null);
+  const [loadError, setLoadError] = useState("");
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (notify = true) => {
     const res = await adminApi<{ items: Ticket[] }>({ action: "list", status });
     if (res.errors) {
-      toast({ message: res.errors.map((e) => e.message).join("; "), state: "error" });
+      const message = res.errors.map((e) => e.message).join("; ");
+      setLoadError(message);
+      if (notify) toast({ message, state: "error" });
       return;
     }
+    setLoadError("");
     setItems(res.data?.items ?? []);
   }, [status]);
 
   useEffect(() => {
     void load();
+    // Realtime (SSE-мост) — мгновенное обновление, опрос остаётся страховкой
+    const onTicketsChanged = () => void load(false);
+    window.addEventListener("tickets-changed", onTicketsChanged);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load(false);
+    }, 15000);
+    return () => {
+      window.removeEventListener("tickets-changed", onTicketsChanged);
+      window.clearInterval(timer);
+    };
   }, [load]);
 
   const act = async (id: number, action: { reply?: string; status?: TicketStatus }) => {
@@ -66,39 +88,52 @@ export function AlertsBoard() {
       toast({ message: "Не удалось сохранить", state: "error", description: res.errors.map((e) => e.message).join("; ") });
       return;
     }
-    toast({ message: "Сохранено", state: "success" });
+    if (action.reply?.trim()) setReplies((current) => ({ ...current, [id]: "" }));
+    toast({ message: action.reply?.trim() ? "Сообщение отправлено" : "Статус сохранён", state: "success" });
+    window.dispatchEvent(new Event("tickets-changed"));
     void load();
   };
 
-  const open = items.filter((t) => t.status !== "resolved").length;
+  const remove = async (id: number) => {
+    setBusy(id);
+    const res = await adminApi<{ ok: boolean }>({ action: "delete", id });
+    setBusy(null);
+    if (res.errors) {
+      toast({ message: "Не удалось удалить", state: "error", description: res.errors.map((e) => e.message).join("; ") });
+      return;
+    }
+    toast({ message: "Обращение удалено", state: "success" });
+    window.dispatchEvent(new Event("tickets-changed"));
+    if (selectedId === id) {
+      // выбранный удалён — возвращаемся к списку без ?ticket=
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("ticket");
+      router.replace(`${pathname}${params.size ? `?${params.toString()}` : ""}`);
+    }
+    void load();
+  };
+
+  const open = (items ?? []).filter((ticket) => ticket.status !== "resolved").length;
+  const selected = items?.find((ticket) => ticket.id === selectedId) ?? items?.[0];
+  const selectTicket = (id: number) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("ticket", String(id));
+    router.push(`${pathname}?${params.toString()}`);
+  };
 
   return (
-    <div className="grid gap-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <BellRing className="size-4" /> Алерты
             {open > 0 && <Badge variant="destructive">{open}</Badge>}
           </h2>
-          <p className="text-sm text-muted-foreground">
-            Обращения преподавателей из раздела «Помощь → Создать тикет». Ответ виден автору в его
-            профиле помощи.
-          </p>
+          <p className="text-sm text-muted-foreground">Выберите обращение в отдельном списке справа.</p>
         </div>
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="grid min-w-44 gap-1.5">
-            <Label>Статус</Label>
-            <Select value={status} onValueChange={(v) => setStatus(v as TicketStatus | "ALL")}>
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">Все</SelectItem>
-                <SelectItem value="new">Новые</SelectItem>
-                <SelectItem value="in_progress">В работе</SelectItem>
-                <SelectItem value="resolved">Решённые</SelectItem>
-              </SelectContent>
-            </Select>
+        <div className="flex items-center gap-2">
+          <div className="md:hidden">
+            <CreateTicketButton onCreated={(ticket) => selectTicket(ticket.id)} />
           </div>
           <Button type="button" variant="outline" size="sm" onClick={() => void load()}>
             <RefreshCw /> Обновить
@@ -106,103 +141,117 @@ export function AlertsBoard() {
         </div>
       </div>
 
-      {items.length === 0 ? (
+      {loadError && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive" role="alert">
+          <span className="flex-1">Не удалось загрузить обращения: {loadError}</span>
+          <Button type="button" variant="outline" size="sm" onClick={() => void load()}>Повторить</Button>
+        </div>
+      )}
+
+      {items === null ? (
+        !loadError && <Skeleton className="h-[62vh] w-full rounded-xl" />
+      ) : items.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
-            <EmptyMedia>
-              <BellRing className="size-8" />
-            </EmptyMedia>
+            <EmptyMedia><BellRing className="size-8" /></EmptyMedia>
             <EmptyTitle>Обращений нет</EmptyTitle>
-            <EmptyDescription>Преподаватели пока не отправляли тикетов</EmptyDescription>
+            <EmptyDescription>В выбранном фильтре нет тикетов</EmptyDescription>
           </EmptyHeader>
         </Empty>
-      ) : (
-        <div className="grid gap-3">
-          {items.map((t) => (
-            <Card key={t.id} className="shadow-xs">
-              <CardContent className="grid gap-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="font-medium">{t.subject}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {t.authorName}
-                      {t.authorEmail ? ` · ${t.authorEmail}` : ""} · {fmt(t.createdAt)}
-                    </div>
-                  </div>
-                  <Badge variant={STATUS_VARIANT[t.status]}>
-                    {TICKET_STATUS_LABEL[t.status]}
-                  </Badge>
-                </div>
+      ) : selected && (
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-4" aria-label={`Обращение ${selected.subject}`}>
+          <select
+            aria-label="Выбрать тикет"
+            className="h-9 w-full rounded-md border bg-background px-3 text-sm md:hidden"
+            value={selected.id}
+            onChange={(event) => selectTicket(Number(event.target.value))}
+          >
+            {items.map((ticket) => <option key={ticket.id} value={ticket.id}>{ticket.subject}</option>)}
+          </select>
 
-                <p className="text-sm whitespace-pre-wrap">{t.body}</p>
-
-                {t.adminReply && (
-                  <div className="rounded-md bg-muted/60 p-2.5 text-sm">
-                    <div className="mb-1 text-xs font-medium text-muted-foreground">
-                      Ваш ответ · {fmt(t.updatedAt)}
-                    </div>
-                    <p className="whitespace-pre-wrap">{t.adminReply}</p>
-                  </div>
-                )}
-
-                <Textarea
-                  rows={3}
-                  value={replies[t.id] ?? ""}
-                  placeholder="Ответ преподавателю…"
-                  onChange={(e) => setReplies((p) => ({ ...p, [t.id]: e.target.value }))}
-                />
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={busy === t.id || !(replies[t.id] ?? "").trim()}
-                    onClick={() => void act(t.id, { reply: replies[t.id] })}
-                  >
-                    {busy === t.id && <Loader2 className="animate-spin" />} Ответить
-                  </Button>
-                  {t.status !== "in_progress" && (
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-4">
+            <div className="grid min-w-0 gap-1">
+              <h3 className="text-lg font-semibold tracking-tight break-words">{selected.subject}</h3>
+              <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                <span>{selected.authorName}</span>
+                {selected.authorEmail && <span>{selected.authorEmail}</span>}
+                <time dateTime={selected.createdAt}>{fmt(selected.createdAt)}</time>
+                <span>
+                  {selected.claimedBy && selected.claimedAt
+                    ? `Взял: ${selected.claimedBy} · ${ticketElapsed(selected.claimedAt)} назад`
+                    : `Не взят · ${ticketElapsed(selected.createdAt)} с создания`}
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge variant={STATUS_VARIANT[selected.status]}>{TICKET_STATUS_LABEL[selected.status]}</Badge>
+              <Menu>
+                <Menu.Trigger
+                  render={
                     <Button
                       type="button"
-                      size="sm"
                       variant="outline"
-                      disabled={busy === t.id}
-                      onClick={() => void act(t.id, { status: "in_progress" })}
-                    >
-                      В работу
-                    </Button>
+                      size="icon-sm"
+                      aria-label="Действия с обращением"
+                      disabled={busy === selected.id}
+                    />
+                  }
+                >
+                  <MoreHorizontal />
+                </Menu.Trigger>
+                <Menu.Content align="end">
+                  {selected.status === "new" && (
+                    <Menu.Item onClick={() => void act(selected.id, { status: "in_progress" })}>
+                      <PlayCircle /> В работу
+                    </Menu.Item>
                   )}
-                  {t.status !== "resolved" && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={busy === t.id}
+                  {selected.status !== "resolved" && (
+                    <Menu.Item
                       onClick={() =>
-                        void act(t.id, {
+                        void act(selected.id, {
                           status: "resolved",
-                          ...((replies[t.id] ?? "").trim() ? { reply: replies[t.id] } : {}),
+                          ...((replies[selected.id] ?? "").trim() ? { reply: replies[selected.id] } : {}),
                         })
                       }
                     >
-                      Закрыть
-                    </Button>
+                      <CheckCircle2 /> Завершить тикет
+                    </Menu.Item>
                   )}
-                  {t.status === "resolved" && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy === t.id}
-                      onClick={() => void act(t.id, { status: "in_progress" })}
-                    >
-                      Открыть снова
-                    </Button>
+                  {selected.status === "resolved" && (
+                    <Menu.Item onClick={() => void act(selected.id, { status: "in_progress" })}>
+                      <RotateCcw /> Открыть заново
+                    </Menu.Item>
                   )}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+                  {role === "ADMIN" && (
+                    <>
+                      <Menu.Separator />
+                      <Menu.Item
+                        variant="destructive"
+                        disabled={selected.status !== "resolved"}
+                        onClick={() => void remove(selected.id)}
+                      >
+                        <Trash2 /> Удалить из списка
+                        {selected.status !== "resolved" && <Menu.Description>только завершённое</Menu.Description>}
+                      </Menu.Item>
+                    </>
+                  )}
+                </Menu.Content>
+              </Menu>
+            </div>
+          </div>
+
+          <TicketConversation
+            ticket={selected}
+            initialOwn={false}
+            fill
+            inputId={selected.status === "resolved" ? undefined : `admin-reply-${selected.id}`}
+            value={replies[selected.id] ?? ""}
+            sending={busy === selected.id}
+            placeholder="Напишите преподавателю"
+            onValueChange={selected.status === "resolved" ? undefined : (value) => setReplies((current) => ({ ...current, [selected.id]: value }))}
+            onSend={selected.status === "resolved" ? undefined : () => void act(selected.id, { reply: replies[selected.id] })}
+          />
+        </section>
       )}
     </div>
   );

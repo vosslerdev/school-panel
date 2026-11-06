@@ -1,18 +1,27 @@
 import "server-only";
 
 import { gql, Runner } from "@/lib/graphql";
-
-// Тикеты поддержки: пользователь пишет их из раздела «Помощь», администратор
-// отвечает и закрывает в разделе «Алерты». Все операции идут от роли
-// пользователя: в «Помощи» видны только собственные строки, ADMIN видит все,
-// DEAN_ADMIN в «Алертах» — обращения своего деканата.
+import type { Role } from "@/lib/jwt";
+import { broadcastTicketUpdate, publishTicketUpdate, ticketScope } from "@/lib/ticket-realtime";
 
 const LIMITS = { subject: 200, body: 4000 };
 
 export type { Ticket, TicketStatus } from "@/lib/tickets-shared";
 export { TICKET_STATUS_LABEL } from "@/lib/tickets-shared";
 
-import type { Ticket, TicketStatus } from "@/lib/tickets-shared";
+import type { Ticket, TicketMessage, TicketStatus } from "@/lib/tickets-shared";
+
+interface TicketMessageRow {
+  id: number;
+  body: string;
+  user_id: number | null;
+  created_at: string;
+  user: {
+    email: string;
+    name: string | null;
+    teacher: { name: string } | null;
+  } | null;
+}
 
 interface TicketRow {
   id: number;
@@ -20,9 +29,13 @@ interface TicketRow {
   body: string;
   status: TicketStatus;
   admin_reply: string | null;
+  admin_id: number | null;
   created_at: string;
   updated_at: string;
+  claimed_at: string | null;
   user: { email: string; teacher: { name: string } | null } | null;
+  claimer: { email: string; name: string | null; teacher: { name: string } | null } | null;
+  messages: TicketMessageRow[];
 }
 
 function must<T>(res: { data?: T; errors?: { message: string }[] }): Promise<T> {
@@ -32,25 +45,52 @@ function must<T>(res: { data?: T; errors?: { message: string }[] }): Promise<T> 
   return Promise.resolve(res.data);
 }
 
-function toTicket(row: TicketRow): Ticket {
+function toMessage(row: TicketMessageRow, viewerId: number): TicketMessage {
+  return {
+    id: row.id,
+    body: row.body,
+    authorName: row.user?.teacher?.name ?? row.user?.name ?? row.user?.email ?? "Администратор",
+    isOwn: row.user_id === viewerId,
+    createdAt: row.created_at,
+  };
+}
+
+function toTicket(row: TicketRow, viewerId: number): Ticket {
+  const messages = row.messages.map((message) => toMessage(message, viewerId));
+  if (row.admin_reply && messages.length === 0) {
+    messages.push({
+      id: -row.id,
+      body: row.admin_reply,
+      authorName: "Администратор",
+      isOwn: row.admin_id === viewerId,
+      createdAt: row.updated_at,
+    });
+  }
   return {
     id: row.id,
     subject: row.subject,
     body: row.body,
     status: row.status,
     adminReply: row.admin_reply,
+    messages,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     authorName: row.user?.teacher?.name ?? "Преподаватель",
     authorEmail: row.user?.email ?? null,
+    claimedBy: row.claimer ? row.claimer.teacher?.name ?? row.claimer.name ?? row.claimer.email : null,
+    claimedAt: row.claimed_at,
   };
 }
 
 const FIELDS = `
-  id subject body status admin_reply created_at updated_at
-  user { email teacher { name } }`;
+  id subject body status admin_reply admin_id created_at updated_at claimed_at
+  user { email teacher { name } }
+  claimer { email name teacher { name } }
+  messages(order_by: { created_at: asc, id: asc }) {
+    id body user_id created_at
+    user { email name teacher { name } }
+  }`;
 
-/** Собственные тикеты текущего пользователя для страницы «Помощь». */
 export async function getMyTickets(userId: number, run: Runner = gql): Promise<Ticket[]> {
   const data = await must<{ items: TicketRow[] }>(
     await run(
@@ -60,12 +100,10 @@ export async function getMyTickets(userId: number, run: Runner = gql): Promise<T
       { userId },
     ),
   );
-  return data.items.map(toTicket);
+  return data.items.map((row) => toTicket(row, userId));
 }
 
-/** Тикеты для «Алертов»: ролевой фильтр оставляет ADMIN все строки,
- *  а DEAN_ADMIN — только обращения учёток его деканата. */
-export async function getAllTickets(status?: TicketStatus | "ALL"): Promise<Ticket[]> {
+export async function getAllTickets(status: TicketStatus | "ALL" | undefined, viewerId: number): Promise<Ticket[]> {
   const where = status && status !== "ALL" ? { status: { _eq: status } } : {};
   const data = await must<{ items: TicketRow[] }>(
     await gql(
@@ -75,16 +113,25 @@ export async function getAllTickets(status?: TicketStatus | "ALL"): Promise<Tick
       { where },
     ),
   );
-  return data.items.map(toTicket);
+  return data.items.map((row) => toTicket(row, viewerId));
 }
 
-/** Создание собственного тикета. user_id подставляет сервер из сессии:
- *  без него check-условие права insert (user_id = X-Hasura-User-Id)
- *  не выполняется, а из тела запроса его брать нельзя. */
+export async function getActiveTicketCount(): Promise<number> {
+  const data = await must<{ tickets: { aggregate: { count: number } } }>(
+    await gql(`query ActiveTickets {
+  tickets: support_ticket_aggregate(where: { status: { _in: ["new", "in_progress"] } }) {
+    aggregate { count }
+  }
+}`),
+  );
+  return data.tickets.aggregate.count;
+}
+
 export async function createTicket(
   userId: number,
   input: { subject: string; body: string },
   run: Runner = gql,
+  actorRole?: Role,
 ): Promise<Ticket> {
   const subject = input.subject.trim();
   const body = input.body.trim();
@@ -103,21 +150,56 @@ export async function createTicket(
   );
   const row = data.insert_support_ticket.returning[0];
   if (!row) throw new Error("Тикет не создан");
-  return toTicket(row);
+  await publishTicketUpdate(row.id, actorRole ? { id: userId, role: actorRole } : undefined);
+  return toTicket(row, userId);
 }
 
-/** Ответ администратора и/или смена статуса. */
+export async function addTicketMessage(
+  ticketId: number,
+  userId: number,
+  input: string,
+  options: { requireActive?: boolean; actorRole?: Role } = {},
+): Promise<void> {
+  const body = input.trim();
+  if (!body) throw new Error("Введите сообщение");
+  if (body.length > LIMITS.body) throw new Error(`Сообщение: не больше ${LIMITS.body} символов`);
+
+  if (options.requireActive) {
+    const data = await must<{ ticket: { status: TicketStatus } | null }>(
+      await gql(`query TicketForReply($id: Int!) {
+  ticket: support_ticket_by_pk(id: $id) { status }
+}`, { id: ticketId }),
+    );
+    if (!data.ticket) throw new Error("Обращение не найдено");
+    if (data.ticket.status === "resolved") throw new Error("Обращение закрыто. Создайте новый тикет");
+  }
+
+  const data = await must<{ insert_support_ticket_message: { returning: { id: number }[] } }>(
+    await gql(
+      `mutation NewTicketMessage($objects: [support_ticket_message_insert_input!]!) {
+  insert_support_ticket_message(objects: $objects) { returning { id } }
+}`,
+      { objects: [{ ticket_id: ticketId, user_id: userId, body }] },
+    ),
+  );
+  if (!data.insert_support_ticket_message.returning.length) throw new Error("Сообщение не отправлено");
+  await publishTicketUpdate(ticketId, { id: userId, role: options.actorRole ?? "TEACHER" });
+}
+
 export async function answerTicket(
   id: number,
   adminId: number,
-  options: { reply?: string | null; status?: TicketStatus },
+  options: { reply?: string | null; status?: TicketStatus; actorRole?: Role },
 ): Promise<void> {
+  const actor = { id: adminId, role: options.actorRole ?? "ADMIN" };
   const set: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (options.reply !== undefined && options.reply !== null) {
     const reply = options.reply.trim();
-    if (reply.length > LIMITS.body) throw new Error(`Ответ: не больше ${LIMITS.body} символов`);
-    set.admin_reply = reply;
-    set.admin_id = adminId;
+    if (reply) {
+      await addTicketMessage(id, adminId, reply, { actorRole: options.actorRole });
+      set.admin_reply = reply;
+      set.admin_id = adminId;
+    }
   }
   if (options.status) {
     set.status = options.status;
@@ -132,4 +214,49 @@ export async function answerTicket(
   );
   if (res.errors) throw new Error(res.errors.map((e) => e.message).join("; "));
   if (!res.data?.update_support_ticket.returning.length) throw new Error("Тикет не найден");
+
+  // Любое действие администратора (ответ, «в работу», завершение) фиксирует,
+  // кто первым взял обращение; повторные действия счётчик не меняют.
+  const claimed = await gql<{ update_support_ticket: { returning: { id: number }[] } }>(
+    `mutation Claim($id: Int!, $adminId: Int!, $at: timestamptz!) {
+  update_support_ticket(
+    where: { id: { _eq: $id }, claimed_by: { _is_null: true } }
+    _set: { claimed_by: $adminId, claimed_at: $at }
+  ) { returning { id } }
+}`,
+    { id, adminId, at: new Date().toISOString() },
+  );
+  if (claimed.errors) throw new Error(claimed.errors.map((e) => e.message).join("; "));
+
+  if (options.status) await publishTicketUpdate(id, actor);
+}
+
+/**
+ * Удаляет завершённое обращение (вместе с перепиской по каскаду).
+ * Возвращает тему удалённого обращения для журнала действий.
+ */
+export async function deleteTicket(id: number, adminId: number): Promise<string> {
+  const scope = await ticketScope(id);
+  if (!scope) throw new Error("Обращение не найдено");
+  if (scope.status !== "resolved") throw new Error("Удалять можно только завершённые обращения");
+
+  const res = await gql<{ delete_support_ticket: { affected_rows: number } }>(
+    `mutation RemoveTicket($id: Int!) {
+  delete_support_ticket(where: { id: { _eq: $id } }) { affected_rows }
+}`,
+    { id },
+  );
+  if (res.errors) throw new Error(res.errors.map((e) => e.message).join("; "));
+  if (!res.data?.delete_support_ticket.affected_rows) throw new Error("Обращение не найдено");
+
+  // Строки уже нет — событие рассылаем по скоупу, снятому до удаления
+  broadcastTicketUpdate({
+    ticketId: id,
+    subject: scope.subject,
+    authorId: scope.authorId,
+    deaneryId: scope.deaneryId,
+    actorId: adminId,
+    actorRole: "ADMIN",
+  });
+  return scope.subject;
 }

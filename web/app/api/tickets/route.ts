@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { getSession } from "@/lib/session";
-import { getMyTickets, createTicket, type Ticket } from "@/lib/tickets";
+import { addTicketMessage, getMyTickets, createTicket, type Ticket } from "@/lib/tickets";
 import { gql } from "@/lib/graphql";
 
 // Тикеты поддержки из раздела «Помощь»: список своих и создание нового.
@@ -28,8 +28,16 @@ export async function POST(req: NextRequest) {
         session.id,
         { subject: String(body.subject ?? ""), body: String(body.body ?? "") },
         gql,
+        session.role,
       );
       return NextResponse.json({ data: { ticket } });
+    }
+    if (action === "reply") {
+      await addTicketMessage(Number(body.id), session.id, String(body.body ?? ""), {
+        requireActive: true,
+        actorRole: session.role,
+      });
+      return NextResponse.json({ data: { ok: true } });
     }
     return NextResponse.json({ errors: [{ message: "Неизвестное действие" }] });
   } catch (e) {

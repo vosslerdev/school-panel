@@ -1,11 +1,17 @@
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { DatabaseStoragePanel } from "@/components/DatabaseStoragePanel";
+import { GraphqlHealthPanel } from "@/components/GraphqlHealthPanel";
 import { gql } from "@/lib/graphql";
+import { requireSession } from "@/lib/require-session";
+import { getDbStats } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
 export default async function Health() {
-  const res = await gql<{ __typename: string }>("query __ping { __typename }");
+  const session = await requireSession();
+  const [res, stats] = await Promise.all([
+    gql<{ __typename: string }>("query __ping { __typename }"),
+    session?.role === "ADMIN" ? getDbStats() : Promise.resolve(null),
+  ]);
   const ok = Boolean(res.data);
 
   return (
@@ -17,24 +23,13 @@ export default async function Health() {
         </p>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Состояние endpoint</CardTitle>
-          <CardDescription>
-            Endpoint: <code>{process.env.GRAPHQL_ENDPOINT ?? "(default)"}</code>
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-3">
-          <Badge variant={ok ? "default" : "destructive"} className="w-fit">
-            {ok ? "OK: endpoint отвечает" : "Ошибка соединения"}
-          </Badge>
-          {res.errors && (
-            <pre className="overflow-x-auto rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm whitespace-pre-wrap text-destructive">
-              {res.errors.map((e) => e.message).join("\n")}
-            </pre>
-          )}
-        </CardContent>
-      </Card>
+      <GraphqlHealthPanel
+        ok={ok}
+        endpoint={process.env.GRAPHQL_ENDPOINT ?? "(default)"}
+        errors={res.errors?.map((error) => error.message)}
+      />
+
+      {stats ? <DatabaseStoragePanel stats={stats} /> : null}
     </div>
   );
 }

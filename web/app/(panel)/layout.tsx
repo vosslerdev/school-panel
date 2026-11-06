@@ -4,6 +4,8 @@ import { PasswordChangeGuard } from "@/components/PasswordChangeGuard";
 import { ReminderBell } from "@/components/ReminderBell";
 import { SessionRenewer } from "@/components/SessionRenewer";
 import { SidebarNav } from "@/components/SidebarNav";
+import { TicketRealtimeBridge } from "@/components/TicketRealtimeBridge";
+import { TicketSidebar } from "@/components/TicketSidebar";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Session } from "@/lib/session";
@@ -29,12 +31,15 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />
           <PanelBreadcrumb />
           <div className="ml-auto flex items-center gap-2">
-            <ReminderBell />
+            <ReminderBell role={session.role} />
             <ThemeToggle />
           </div>
         </header>
         <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">{children}</div>
       </SidebarInset>
+      <TicketSidebar role={session.role} />
+      {/* Realtime тикетов: SSE-стрим → window-событие "tickets-changed" (ADR-003) */}
+      <TicketRealtimeBridge viewer={{ id: session.id, role: session.role }} />
       {/* Временный пароль: обязательная смена сразу после входа */}
       <PasswordChangeGuard />
     </SidebarProvider>

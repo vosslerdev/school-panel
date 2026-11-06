@@ -1,10 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { sessionActor, writeAudit } from "@/lib/audit";
 import { getSession } from "@/lib/session";
-import { answerTicket, getAllTickets, type TicketStatus } from "@/lib/tickets";
+import {
+  answerTicket,
+  deleteTicket,
+  getActiveTicketCount,
+  getAllTickets,
+  type TicketStatus,
+} from "@/lib/tickets";
 
-// «Алерты» администратора: все тикеты поддержки — список, ответ, статусы.
-// Запросы идут от admin secret: роль ADMIN и так видит все строки.
+// «Алерты» администратора: тикеты, переписка, статусы и счётчик активных.
+// Запросы идут от роли пользователя: ADMIN видит все строки, DEAN_ADMIN — свой деканат.
 export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session) {
@@ -22,12 +29,32 @@ export async function POST(req: NextRequest) {
 
   try {
     if (action === "list") {
-      return NextResponse.json({ data: { items: await getAllTickets(status) } });
+      return NextResponse.json({ data: { items: await getAllTickets(status, session.id) } });
+    }
+    if (action === "active_count") {
+      return NextResponse.json({ data: { count: await getActiveTicketCount() } });
     }
     if (action === "answer") {
       await answerTicket(Number(body.id), session.id, {
         reply: body.reply === undefined ? undefined : String(body.reply ?? ""),
         status: body.status && body.status !== "ALL" ? (body.status as TicketStatus) : undefined,
+        actorRole: session.role,
+      });
+      return NextResponse.json({ data: { ok: true } });
+    }
+    if (action === "delete") {
+      // Право delete в Hasura есть только у глобального ADMIN: администратор
+      // деканата работает со своими обращениями, но не удаляет их
+      if (session.role !== "ADMIN") {
+        return NextResponse.json({ errors: [{ message: "Удалять обращения может только глобальный администратор" }] }, { status: 403 });
+      }
+      const id = Number(body.id);
+      const subject = await deleteTicket(id, session.id);
+      await writeAudit(sessionActor(session), {
+        action: "delete",
+        entity: "support_ticket",
+        entityId: id,
+        summary: `Удалено завершённое обращение «${subject}»`,
       });
       return NextResponse.json({ data: { ok: true } });
     }
