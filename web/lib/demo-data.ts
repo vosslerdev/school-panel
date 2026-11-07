@@ -382,7 +382,8 @@ function matchesCondition(db: DemoDatabase, table: string, row: DemoRow, field: 
   const value = fieldValue(db, table, row, field);
   if (!condition || typeof condition !== "object" || Array.isArray(condition)) return value === condition;
   const entries = Object.entries(condition as DemoRow);
-  if (!entries.some(([key]) => key.startsWith("_"))) {
+  const comparisonOperators = ["_eq", "_neq", "_in", "_nin", "_is_null", "_gt", "_gte", "_lt", "_lte", "_ilike", "_like"];
+  if (!entries.some(([key]) => comparisonOperators.includes(key))) {
     if (Array.isArray(value)) {
       return value.some((item) => matchesWhere(db, relation(db, table, row, field)?.table ?? "", item, condition as DemoRow));
     }
