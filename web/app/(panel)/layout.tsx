@@ -8,6 +8,7 @@ import { TicketRealtimeBridge } from "@/components/TicketRealtimeBridge";
 import { TicketSidebar } from "@/components/TicketSidebar";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { isDemoMode } from "@/lib/demo";
 import { Session } from "@/lib/session";
 import { getSession } from "@/lib/session";
 
@@ -31,6 +32,11 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />
           <PanelBreadcrumb />
           <div className="ml-auto flex items-center gap-2">
+            {isDemoMode() && (
+              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+                Демо · без сохранения
+              </span>
+            )}
             <ReminderBell role={session.role} />
             <ThemeToggle />
           </div>

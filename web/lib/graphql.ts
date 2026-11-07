@@ -4,6 +4,8 @@ import { cookies } from "next/headers";
 import { GraphQLClient } from "graphql-request";
 
 import { ACCESS_COOKIE } from "@/lib/auth-constants";
+import { isDemoMode } from "@/lib/demo";
+import { demoGraphql } from "@/lib/demo-data";
 import { noteGraphqlError } from "@/lib/system-metrics";
 
 // Клиентский трафик идёт только в Constellation (P0 п.4).
@@ -41,6 +43,7 @@ async function request<T>(
   variables: Record<string, unknown> | undefined,
   headers: Record<string, string>,
 ): Promise<GqlResult<T>> {
+  if (isDemoMode()) return demoGraphql<T>(query, variables);
   try {
     const data = await client.request<T>(query, variables, headers);
     return { data };
@@ -58,6 +61,7 @@ export async function gql<T>(
   query: string,
   variables?: Record<string, unknown>,
 ): Promise<GqlResult<T>> {
+  if (isDemoMode()) return demoGraphql<T>(query, variables);
   const token = (await cookies()).get(ACCESS_COOKIE)?.value;
   if (!token) {
     return { errors: [{ message: "Не авторизован" }] };

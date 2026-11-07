@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { performance } from "node:perf_hooks";
 import { Pool } from "pg";
 
+import { isDemoMode } from "@/lib/demo";
 import { getSession } from "@/lib/session";
 import { gqlAdmin } from "@/lib/graphql";
 import { graphqlErrorCount } from "@/lib/system-metrics";
@@ -93,6 +94,30 @@ export async function GET(_req: NextRequest) {
   }
   if (session.role !== "ADMIN") {
     return NextResponse.json({ errors: [{ message: "Недостаточно прав" }] }, { status: 403 });
+  }
+  if (isDemoMode()) {
+    return NextResponse.json({
+      api: {
+        constellation: { ok: true, latencyMs: 2 },
+        hasura: { ok: true, latencyMs: 3 },
+      },
+      zitadel: { ok: true, latencyMs: 5 },
+      postgres: { ok: true, latencyMs: 4, connections: 7, activeQueries: 2, deadlocks: 0, cacheHitPct: 99.4, dbSizeMb: 79 },
+      graphqlErrors: 0,
+      activeUsers: 2,
+      activeSessions: 2,
+      system: {
+        cpuPercent: 18,
+        cores: 8,
+        loadAvg: [1.24, 1.08, 0.96],
+        memUsedPct: 46,
+        memUsedMb: 736,
+        memTotalMb: 1600,
+        nodeRssMb: 128,
+        uptimeSec: 12_480,
+      },
+      updatedAt: new Date().toISOString(),
+    }, { headers: { "Cache-Control": "no-store" } });
   }
 
   // Несколько открытых вкладок опрашивают метрики каждую пару секунд —

@@ -1,5 +1,6 @@
 import { DatabaseStoragePanel } from "@/components/DatabaseStoragePanel";
 import { GraphqlHealthPanel } from "@/components/GraphqlHealthPanel";
+import { isDemoMode } from "@/lib/demo";
 import { gql } from "@/lib/graphql";
 import { requireSession } from "@/lib/require-session";
 import { getDbStats } from "@/lib/storage";
@@ -25,7 +26,7 @@ export default async function Health() {
 
       <GraphqlHealthPanel
         ok={ok}
-        endpoint={process.env.GRAPHQL_ENDPOINT ?? "(default)"}
+        endpoint={isDemoMode() ? "Встроенные демо-данные" : process.env.GRAPHQL_ENDPOINT ?? "(default)"}
         errors={res.errors?.map((error) => error.message)}
       />
 

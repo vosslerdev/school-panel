@@ -10,6 +10,7 @@ import {
   REFRESH_COOKIE,
   REFRESH_TOKEN_TTL_SEC,
 } from "@/lib/auth-constants";
+import { getDemoSession, isDemoMode } from "@/lib/demo";
 import { gqlAdmin, GqlResult } from "@/lib/graphql";
 import { AccessTokenClaims, ACCESS_TOKEN_TTL_SEC, issueAccessToken, Role, verifyAccessToken } from "@/lib/jwt";
 
@@ -144,6 +145,7 @@ export async function revokeAllSessions(userId: number): Promise<void> {
 // cache() убирает повторный запрос в БД: layout и страница одного рендера
 // зовут getSession() одновременно, а данные сессии в рамках запроса не меняются.
 export const getSession = cache(async (): Promise<Session | null> => {
+  if (isDemoMode()) return getDemoSession();
   const jar = await cookies();
   const access = jar.get(ACCESS_COOKIE)?.value;
   if (!access) return null;

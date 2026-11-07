@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 
 import { ACCESS_COOKIE } from "@/lib/auth-constants";
+import { isDemoMode } from "@/lib/demo";
 import { verifyAccessToken } from "@/lib/jwt";
 import { subscribeTicketUpdates, TicketUpdateEvent } from "@/lib/ticket-realtime";
 
@@ -31,7 +32,9 @@ function allows(identity: Identity, event: TicketUpdateEvent): boolean {
 
 export async function GET(request: NextRequest) {
   const token = request.cookies.get(ACCESS_COOKIE)?.value;
-  const claims = token ? verifyAccessToken(token) : null;
+  const claims = isDemoMode()
+    ? { sub: "1", role: "ADMIN" as const, iat: 0, exp: 4_102_444_800 }
+    : token ? verifyAccessToken(token) : null;
   if (!claims) return new Response("Unauthorized", { status: 401 });
 
   const identity: Identity = {
