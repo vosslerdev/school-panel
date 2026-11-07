@@ -12,7 +12,7 @@ export function getDemoSession(): Session {
     email: "teacher2@vsu.by",
     role: "TEACHER",
     name: "Дмитрий Ковалёв",
-    avatar: null,
+    avatar: "/demo/teacher-2.png",
     claims: {
       sub: "2",
       role: "TEACHER",

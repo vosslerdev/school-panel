@@ -39,6 +39,8 @@ function createDemoDatabase(): DemoDatabase {
     [4, "Игорь Новик", "Профессор", "Доктор физико-математических наук", "Профессор", "+375 29 631-48-52", "401"],
     [5, "Елена Мороз", "Ассистент", "", "", "+375 25 937-11-40", "210"],
     [6, "Павел Жуков", "Старший преподаватель", "Кандидат технических наук", "", "+375 29 844-21-75", "306"],
+    [7, "Наталья Клименко", "Доцент", "Кандидат педагогических наук", "Доцент", "+375 33 625-40-91", "118"],
+    [8, "Алексей Савицкий", "Ассистент", "", "", "+375 44 552-73-16", "224"],
   ].map(([id, name, position, degree, title, phone, office]) => ({
     id: Number(id),
     name: String(name),
@@ -47,10 +49,14 @@ function createDemoDatabase(): DemoDatabase {
     academic_title: String(title),
     phone: String(phone),
     office: String(office),
-    department_id: Number(id) <= 3 ? 1 : 2,
+    department_id: Number(id) <= 3 ? 1 : Number(id) <= 6 ? 2 : 3,
     superior_id: Number(id) === 1 ? null : 1,
-    avatar: null,
-    bio: Number(id) === 1 ? "Преподаю алгоритмы и дискретную математику. Веду научный кружок по анализу данных." : "Преподаватель факультета математики и информационных технологий.",
+    avatar: Number(id) === 2 ? "/demo/teacher-2.png" : null,
+    bio: Number(id) === 2
+      ? "Веду базы данных, операционные системы и веб-технологии. Куратор группы ИТ-32."
+      : Number(id) === 1
+        ? "Преподаю алгоритмы и дискретную математику. Веду научный кружок по анализу данных."
+        : "Преподаватель факультета математики и информационных технологий.",
     gift_prefs: "Книги, чай и билеты на интересные лекции.",
   }));
 
@@ -59,7 +65,7 @@ function createDemoDatabase(): DemoDatabase {
     email: teacher.id === 1 ? "demo@vsu.by" : `teacher${teacher.id}@vsu.by`,
     role: teacher.id === 1 ? "ADMIN" : "TEACHER",
     name: teacher.id === 1 ? teacher.name : null,
-    avatar: null,
+    avatar: teacher.avatar,
     bio: teacher.bio,
     gift_prefs: teacher.gift_prefs,
     deanery_id: null,
@@ -98,6 +104,8 @@ function createDemoDatabase(): DemoDatabase {
     { id: 2, name: "ИТ-32", year: 2023, deanery_id: 1, curator_id: 2, status: "active" },
     { id: 3, name: "ПИ-21", year: 2024, deanery_id: 1, curator_id: 1, status: "active" },
     { id: 4, name: "М-11", year: 2021, deanery_id: 2, curator_id: 4, status: "graduated" },
+    { id: 5, name: "ИС-11", year: 2025, deanery_id: 1, curator_id: 2, status: "active" },
+    { id: 6, name: "ПИ-12", year: 2025, deanery_id: 1, curator_id: 3, status: "active" },
   ];
   const studentNames = [
     "Артём Белов", "Виктория Громова", "Матвей Егоров", "Дарья Климович",
@@ -107,13 +115,18 @@ function createDemoDatabase(): DemoDatabase {
     "Даниил Алексеев", "Ксения Бондарь", "Тимофей Власов", "Анастасия Гусева",
     "Ярослав Денисов", "Ева Журавлёва", "Марк Захаров", "Кира Лебедева",
     "Лев Михайлов", "Ульяна Павлова", "Фёдор Савельев", "Василиса Титова",
+    "Александр Баранов", "Снежана Волкова", "Константин Горбунов", "Лидия Дмитриева",
+    "Станислав Ефимов", "Маргарита Зайцева", "Владимир Ильин", "Татьяна Козлова",
+    "Григорий Лебедев", "Алёна Миронова", "Виктор Назаров", "Елизавета Осипова",
+    "Михаил Петров", "Сабина Руденко", "Вадим Семёнов", "Яна Тарасова",
+    "Богдан Устинов", "Лариса Фомина", "Эдуард Харитонов", "Кристина Шестакова",
   ];
   const students = studentNames.map((name, index) => ({
     id: 101 + index,
     name,
-    group_id: Math.floor(index / 7) + 1,
+    group_id: Math.floor(index / 8) + 1,
     phone: `+375 29 100-${String(10 + index).padStart(2, "0")}`,
-    status: Math.floor(index / 7) + 1 === 4 ? "archived" : "active",
+    status: Math.floor(index / 8) + 1 === 4 ? "archived" : "active",
   }));
 
   const subjectNames = [
@@ -121,18 +134,26 @@ function createDemoDatabase(): DemoDatabase {
     "Базы данных", "Операционные системы",
     "Машинное обучение", "Веб-технологии",
     "Математический анализ", "Теория вероятностей",
+    "Компьютерные сети", "Программная инженерия",
+    "Статистика и анализ данных", "Проектный практикум",
   ];
   const disciplines = subjectNames.map((name, index) => ({
     id: index + 1,
     name,
     group_id: Math.floor(index / 2) + 1,
-    teacher_id: (index % 6) + 1,
+    teacher_id: index % 2 === 1 ? 2 : [1, 3, 4, 5, 6, 7][Math.floor(index / 2)],
   }));
   const disciplineTeachers = disciplines.flatMap((discipline) => [
     { discipline_id: discipline.id, teacher_id: discipline.teacher_id, teaches_lab: false },
-    { discipline_id: discipline.id, teacher_id: (discipline.teacher_id % 6) + 1, teaches_lab: true },
+    { discipline_id: discipline.id, teacher_id: (discipline.teacher_id % 8) + 1, teaches_lab: true },
   ]);
 
+  const weekDate = (week: number, weekday: number): string => {
+    const date = new Date();
+    const currentWeekday = (date.getUTCDay() + 6) % 7;
+    date.setUTCDate(date.getUTCDate() - currentWeekday + week * 7 + weekday);
+    return date.toISOString().slice(0, 10);
+  };
   let randomSeed = 42;
   const random = () => {
     randomSeed = (randomSeed * 1_664_525 + 1_013_904_223) >>> 0;
@@ -142,38 +163,42 @@ function createDemoDatabase(): DemoDatabase {
   const statuses: DemoRow[] = [];
   let classId = 1001;
   let statusId = 1;
-  for (const discipline of disciplines) {
-    for (let offset = -350; offset <= 14; offset += 7) {
-      const id = classId++;
-      const lab = ((offset + 350) / 7 + discipline.id) % 3 === 0;
-      const startHour = 8 + ((discipline.id * 2) % 5);
-      const start = `${String(startHour).padStart(2, "0")}:${discipline.id % 2 === 0 ? "30" : "00"}`;
-      const endHour = startHour + 1;
-      const end = `${String(endHour).padStart(2, "0")}:${discipline.id % 2 === 0 ? "50" : "20"}`;
-      const substituted = discipline.id === 2 && offset === -7;
-      classes.push({
-        id,
-        discipline_id: discipline.id,
-        date: dateAt(offset),
-        time_start: `${start}:00`,
-        time_end: `${end}:00`,
-        room: `${lab ? "320" : "214"}`,
-        kind: lab ? "Лаб" : "Лек",
-        teacher_id: substituted ? 3 : null,
-        substitution_reason: substituted ? "Болезнь штатного преподавателя" : null,
-      });
-      if (offset <= 0) {
-        for (const student of students.filter((item) => item.group_id === discipline.group_id)) {
-          const value = random();
-          const absent = value < 0.13;
-          const late = !absent && value > 0.9;
-          statuses.push({
-            id: statusId++,
-            class_id: id,
-            student_id: student.id,
-            present: !absent,
-            late_minutes: late ? 5 + Math.floor(random() * 20) : null,
-          });
+  for (const [index, discipline] of disciplines.entries()) {
+    for (let week = -50; week <= 2; week += 1) {
+      const sessions = week % 2 === 0 ? 2 : 1;
+      for (let session = 0; session < sessions; session += 1) {
+        const id = classId++;
+        const date = weekDate(week, (index + session * 2) % 6);
+        const lab = session === 1 || (week + discipline.id) % 3 === 0;
+        const startHour = 8 + ((discipline.id * 2) % 5) + session * 2;
+        const start = `${String(startHour).padStart(2, "0")}:${discipline.id % 2 === 0 ? "30" : "00"}`;
+        const endHour = startHour + 1;
+        const end = `${String(endHour).padStart(2, "0")}:${discipline.id % 2 === 0 ? "50" : "20"}`;
+        const substituted = discipline.id === 2 && week === -1 && session === 0;
+        classes.push({
+          id,
+          discipline_id: discipline.id,
+          date,
+          time_start: `${start}:00`,
+          time_end: `${end}:00`,
+          room: `${lab ? "320" : "214"}`,
+          kind: lab ? "Лаб" : "Лек",
+          teacher_id: substituted ? 3 : null,
+          substitution_reason: substituted ? "Болезнь штатного преподавателя" : null,
+        });
+        if (date <= dateAt(0)) {
+          for (const student of students.filter((item) => item.group_id === discipline.group_id)) {
+            const value = random();
+            const absent = value < 0.13;
+            const late = !absent && value > 0.9;
+            statuses.push({
+              id: statusId++,
+              class_id: id,
+              student_id: student.id,
+              present: !absent,
+              late_minutes: late ? 5 + Math.floor(random() * 20) : null,
+            });
+          }
         }
       }
     }
