@@ -3,19 +3,19 @@ import "server-only";
 import type { Session } from "@/lib/session";
 
 export function isDemoMode(): boolean {
-  return /^(1|true)$/i.test(process.env.DEMO_MODE?.trim() ?? "");
+  return process.env.VERCEL === "1" || /^(1|true)$/i.test(process.env.DEMO_MODE?.trim() ?? "");
 }
 
 export function getDemoSession(): Session {
   return {
-    id: 1,
-    email: "demo@vsu.by",
-    role: "ADMIN",
-    name: "Анна Соколова",
+    id: 2,
+    email: "teacher2@vsu.by",
+    role: "TEACHER",
+    name: "Дмитрий Ковалёв",
     avatar: null,
     claims: {
-      sub: "1",
-      role: "ADMIN",
+      sub: "2",
+      role: "TEACHER",
       iat: 0,
       exp: 4_102_444_800,
     },

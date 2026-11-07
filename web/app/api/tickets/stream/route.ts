@@ -33,7 +33,7 @@ function allows(identity: Identity, event: TicketUpdateEvent): boolean {
 export async function GET(request: NextRequest) {
   const token = request.cookies.get(ACCESS_COOKIE)?.value;
   const claims = isDemoMode()
-    ? { sub: "1", role: "ADMIN" as const, iat: 0, exp: 4_102_444_800 }
+    ? { sub: "2", role: "TEACHER" as const, iat: 0, exp: 4_102_444_800 }
     : token ? verifyAccessToken(token) : null;
   if (!claims) return new Response("Unauthorized", { status: 401 });
 
