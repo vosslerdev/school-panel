@@ -77,5 +77,6 @@ export async function gqlAdmin<T>(
   query: string,
   variables?: Record<string, unknown>,
 ): Promise<GqlResult<T>> {
+  if (isDemoMode()) return demoGraphql<T>(query, variables);
   return request<T>(query, variables, { "x-hasura-admin-secret": adminSecret() });
 }

@@ -45,7 +45,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       </SidebarInset>
       <TicketSidebar role={session.role} />
       {/* Realtime тикетов: SSE-стрим → window-событие "tickets-changed" (ADR-003) */}
-      <TicketRealtimeBridge viewer={{ id: session.id, role: session.role }} />
+      {!isDemoMode() && <TicketRealtimeBridge viewer={{ id: session.id, role: session.role }} />}
       {/* Временный пароль: обязательная смена сразу после входа */}
       <PasswordChangeGuard />
     </SidebarProvider>
