@@ -21,7 +21,7 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import type { Role } from "@/lib/jwt";
-import { TICKET_STATUS_LABEL, ticketElapsed, type Ticket, type TicketStatus } from "@/lib/tickets-shared";
+import { TICKET_QUEUE_LABEL, TICKET_STATUS_LABEL, ticketElapsed, type Ticket, type TicketStatus } from "@/lib/tickets-shared";
 
 export function TicketSidebar({ role }: { role: Role }) {
   const pathname = usePathname();
@@ -143,7 +143,7 @@ export function TicketSidebar({ role }: { role: Role }) {
                             <span className="block truncate font-medium">{ticket.subject}</span>
                             <span className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{preview}</span>
                             <span className="mt-1 block text-[11px] text-muted-foreground">
-                              {TICKET_STATUS_LABEL[ticket.status]}
+                              {TICKET_STATUS_LABEL[ticket.status]} · {TICKET_QUEUE_LABEL[ticket.assignedToRole]}
                               {isAdmin &&
                                 (ticket.claimedBy && ticket.claimedAt
                                   ? ` · взял ${ticket.claimedBy} · ${ticketElapsed(ticket.claimedAt)} назад`

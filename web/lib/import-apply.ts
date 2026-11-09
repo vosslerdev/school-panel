@@ -21,6 +21,7 @@ export interface MatchedClass extends ParsedClass {
   teacher_status: "matched" | "not_found";
   teacher_db_name?: string;
   discipline_status: "unknown" | "exists" | "new" | "blocked";
+  duplicate?: boolean;
   skip_reason?: string;
 }
 
@@ -31,6 +32,55 @@ export interface MissingTeacher {
   classes: number;
   /** Подсказка логина из транслитерации — остаётся редактируемой. */
   suggested_email: string;
+}
+
+interface ExistingClass {
+  discipline_id: number;
+  date: string;
+  time_start: string;
+  room: string | null;
+  teacher_id: number | null;
+  kind: string | null;
+}
+
+function classKey(c: ExistingClass): string {
+  return `${c.discipline_id}|${c.date}|${normTime(c.time_start)}|${norm(c.room ?? "")}|${c.teacher_id ?? ""}|${norm(c.kind ?? "")}`;
+}
+
+function legacyClassKey(c: Omit<ExistingClass, "kind">): string {
+  return `${c.discipline_id}|${c.date}|${normTime(c.time_start)}|${norm(c.room ?? "")}|${c.teacher_id ?? ""}`;
+}
+
+async function fetchExistingClasses(): Promise<ExistingClass[]> {
+  const res = await gqlAdmin<{ items: ExistingClass[] }>(
+    `query C { items: class { discipline_id date time_start room teacher_id kind } }`,
+  );
+  if (res.errors || !res.data) throw new Error(res.errors?.[0].message ?? "Ошибка запроса занятий");
+  return res.data.items;
+}
+
+function existingClassSets(items: ExistingClass[]) {
+  return {
+    current: new Set(items.map(classKey)),
+    legacy: new Set(items.filter((c) => !c.kind).map(legacyClassKey)),
+  };
+}
+
+function isExistingClass(
+  c: ParsedClass,
+  disciplineId: number,
+  teacherId: number,
+  sets: ReturnType<typeof existingClassSets>,
+): boolean {
+  const row = {
+    discipline_id: disciplineId,
+    date: c.date,
+    time_start: c.time_start,
+    room: c.room,
+    teacher_id: teacherId,
+    kind: c.kind || null,
+  };
+  return sets.current.has(classKey(row)) || sets.legacy.has(legacyClassKey(row));
 }
 
 async function fetchRows<T extends Row = Row>(table: string, fields = "id name"): Promise<T[]> {
@@ -51,12 +101,14 @@ export async function buildPreview(
   classes: ParsedClass[],
   years: number[] = [],
 ): Promise<{ matched: MatchedClass[]; missing_teachers: MissingTeacher[] }> {
-  const [groups, teachers, disciplines] = await Promise.all([
+  const [groups, teachers, disciplines, existingClasses] = await Promise.all([
     fetchRows("study_group"),
     fetchRows("teacher"),
     fetchRows<Row & { group_id: number }>("discipline", "id name group_id"),
+    fetchExistingClasses(),
   ]);
   const groupByName = new Map(groups.map((g) => [norm(g.name), g]));
+  const existing = existingClassSets(existingClasses);
   const missing = new Map<string, MissingTeacher>();
   const missingNames: string[] = [];
   const missingSeen = new Set<string>();
@@ -64,6 +116,12 @@ export async function buildPreview(
   const matched: MatchedClass[] = classes.map((c) => {
     const group = groupByName.get(norm(c.group_name));
     const teacher = teachers.find((t) => teacherMatches(c.teacher_name, t.name));
+    const discipline = group
+      ? disciplines.find((d) => norm(d.name) === norm(c.discipline_name) && d.group_id === group.id)
+      : undefined;
+    const duplicate = Boolean(
+      group && teacher && discipline && isExistingClass(c, discipline.id, teacher.id, existing),
+    );
     let discipline_status: MatchedClass["discipline_status"] = "unknown";
     let skip_reason: string | undefined;
     if (!teacher) {
@@ -79,11 +137,8 @@ export async function buildPreview(
         skip_reason = "в файле не указан преподаватель";
       }
     } else {
-      discipline_status = disciplines.some(
-        (d) => norm(d.name) === norm(c.discipline_name) && d.group_id === group?.id,
-      )
-        ? "exists"
-        : "new";
+      discipline_status = discipline ? "exists" : "new";
+      if (duplicate) skip_reason = "Эта пара уже загружена";
     }
     return {
       ...c,
@@ -92,6 +147,7 @@ export async function buildPreview(
       teacher_status: teacher ? "matched" : "not_found",
       teacher_db_name: teacher?.name,
       discipline_status,
+      duplicate,
       skip_reason,
     };
   });
@@ -131,7 +187,31 @@ export interface ApplyResult {
   credentials: { name: string; email: string; password: string }[];
 }
 
+async function assertNotRepeatedSchedule(classes: ParsedClass[]): Promise<void> {
+  if (classes.length === 0) return;
+  const [groups, teachers, disciplines, existingClasses] = await Promise.all([
+    fetchRows("study_group"),
+    fetchRows("teacher"),
+    fetchRows<Row & { group_id: number }>("discipline", "id name group_id"),
+    fetchExistingClasses(),
+  ]);
+  const groupByName = new Map(groups.map((g) => [norm(g.name), g]));
+  const existing = existingClassSets(existingClasses);
+  const repeated = classes.every((c) => {
+    const group = groupByName.get(norm(c.group_name));
+    const teacher = teachers.find((t) => teacherMatches(c.teacher_name, t.name));
+    const discipline = group
+      ? disciplines.find((d) => d.group_id === group.id && norm(d.name) === norm(c.discipline_name))
+      : undefined;
+    return Boolean(group && teacher && discipline && isExistingClass(c, discipline.id, teacher.id, existing));
+  });
+  if (repeated) {
+    throw new Error("Это расписание уже загружено: все пары из файла есть в системе. Повторный импорт отменён.");
+  }
+}
+
 export async function applyImport({ classes, createTeachers, deaneryId }: ApplyInput): Promise<ApplyResult> {
+  await assertNotRepeatedSchedule(classes);
   const groups = await fetchRows("study_group");
   const teachers = await fetchRows("teacher");
   const groupByName = new Map(groups.map((g) => [norm(g.name), g]));
@@ -199,22 +279,11 @@ export async function applyImport({ classes, createTeachers, deaneryId }: ApplyI
     created_teachers++;
   }
 
-  const existing = await gqlAdmin<{
-    items: { discipline_id: number; date: string; time_start: string; room: string | null; teacher_id: number | null; kind: string | null }[];
-  }>(`query C { items: class { discipline_id date time_start room teacher_id kind } }`);
-  if (existing.errors || !existing.data) {
-    throw new Error(existing.errors?.[0].message ?? "Ошибка запроса занятий");
-  }
-  const classKey = (c: { discipline_id: number; date: string; time_start: string; room: string | null; teacher_id: number | null; kind: string | null }) =>
-    `${c.discipline_id}|${c.date}|${normTime(c.time_start)}|${c.room ?? ""}|${c.teacher_id ?? ""}|${norm(c.kind ?? "")}`;
-  const classKeys = new Set(existing.data.items.map(classKey));
+  const existing = existingClassSets(await fetchExistingClasses());
+  const classKeys = existing.current;
   // У пар, импортированных до появления class.kind, тип неизвестен. Такая
   // историческая запись считается дублём того же ведущего в том же слоте.
-  const legacyClassKeys = new Set(
-    existing.data.items
-      .filter((c) => !c.kind)
-      .map((c) => `${c.discipline_id}|${c.date}|${normTime(c.time_start)}|${c.room ?? ""}|${c.teacher_id ?? ""}`.toLowerCase()),
-  );
+  const legacyClassKeys = existing.legacy;
 
   const disciplineByPair = new Map<string, number>();
   const disciplineMeta = await gqlAdmin<{
@@ -313,7 +382,7 @@ export async function applyImport({ classes, createTeachers, deaneryId }: ApplyI
     const kind = String(c.kind ?? "").trim() || null;
     const classRow = { discipline_id: did, date: c.date, time_start: c.time_start, room: c.room, teacher_id: teacher.id, kind };
     const ckey = classKey(classRow);
-    const legacyKey = `${did}|${c.date}|${normTime(c.time_start)}|${c.room}|${teacher.id}`.toLowerCase();
+    const legacyKey = legacyClassKey(classRow);
     if (classKeys.has(ckey) || legacyClassKeys.has(legacyKey)) {
       duplicates++;
       continue;

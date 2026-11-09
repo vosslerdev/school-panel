@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
   const studentId = body.student_id ? Number(body.student_id) : undefined;
 
   try {
-    // Период применяется к ведомости по студентам; неизвестные форматы
+    // Период применяется к сводке и ведомости по студентам; неизвестные форматы
     // отбрасываются в parseAbsencesRange, файл остаётся консистентен экрану.
     const table = await buildReport(kind, {
       groupId: Number.isFinite(groupId as number) ? groupId : null,

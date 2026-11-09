@@ -3,6 +3,7 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CurrentDateTime } from "@/components/CurrentDateTime";
+import { DateRangePicker, type AbsencesRangeValue } from "@/components/DateRangePicker";
 import { toast } from "@/components/ui/toast";
 import type { Option } from "@/lib/entities";
 
@@ -137,7 +138,13 @@ function TeacherSelect({ value, onChange }: { value: number; onChange: (id: numb
   );
 }
 
-function SummaryExport({ groupId }: { groupId: number | null }) {
+function SummaryExport({
+  groupId,
+  range,
+}: {
+  groupId: number | null;
+  range: AbsencesRangeValue;
+}) {
   const [busy, setBusy] = useState<"xlsx" | "csv" | null>(null);
 
   const download = async (format: "xlsx" | "csv") => {
@@ -146,7 +153,13 @@ function SummaryExport({ groupId }: { groupId: number | null }) {
       const res = await fetch("/api/reports/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "summary", format, group_id: groupId }),
+        body: JSON.stringify({
+          kind: "summary",
+          format,
+          group_id: groupId,
+          date_from: range.from ?? null,
+          date_to: range.to ?? null,
+        }),
       });
       if (!res.ok) {
         const payload = (await res.json().catch(() => null)) as ApiResponse<unknown> | null;
@@ -233,14 +246,19 @@ function AbsencesBody({ teacherId }: { teacherId: number }) {
   const [pending, setPending] = useState<number | null>(null);
   const [summary, setSummary] = useState<AbsenceSummaryRow[] | null>(null);
   const [summaryGroup, setSummaryGroup] = useState("all");
+  const [summaryRange, setSummaryRange] = useState<AbsencesRangeValue>({});
   const rosterRequest = useRef(0);
 
   const loadSummary = useCallback(() => {
-    void tapi<{ items: AbsenceSummaryRow[] }>({ action: "absences_summary" }).then((res) => {
+    void tapi<{ items: AbsenceSummaryRow[] }>({
+      action: "absences_summary",
+      date_from: summaryRange.from ?? null,
+      date_to: summaryRange.to ?? null,
+    }).then((res) => {
       if (res.errors) toast({ message: res.errors.map((error) => error.message).join("; "), state: "error" });
       else if (res.data) setSummary(res.data.items);
     });
-  }, []);
+  }, [summaryRange.from, summaryRange.to]);
 
   useEffect(() => {
     loadSummary();
@@ -483,17 +501,27 @@ function AbsencesBody({ teacherId }: { teacherId: number }) {
               <div>
                 <span className="abs-kicker">Отчёт</span>
                 <h2>Пропуски по предметам</h2>
-                <p>Сводка по всем занятиям и выбранной группе.</p>
+                <p>
+                  {summaryRange.from || summaryRange.to
+                    ? `Период: с ${summaryRange.from ?? "начала"} по ${summaryRange.to ?? "сегодня"}.`
+                    : "Сводка по всем занятиям и выбранной группе."}
+                </p>
               </div>
-              <SummaryExport groupId={summaryGroup === "all" ? null : Number(summaryGroup)} />
+              <SummaryExport
+                groupId={summaryGroup === "all" ? null : Number(summaryGroup)}
+                range={summaryRange}
+              />
             </div>
-            <label className="abs-field abs-summary__filter">
-              <span className="abs-label">Группа</span>
-              <select className="abs-select" value={summaryGroup} onChange={(event) => setSummaryGroup(event.target.value)}>
-                <option value="all">Все группы</option>
-                {summaryGroups.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-              </select>
-            </label>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <label className="abs-field abs-summary__filter">
+                <span className="abs-label">Группа</span>
+                <select className="abs-select" value={summaryGroup} onChange={(event) => setSummaryGroup(event.target.value)}>
+                  <option value="all">Все группы</option>
+                  {summaryGroups.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                </select>
+              </label>
+              <DateRangePicker value={summaryRange} onChange={setSummaryRange} className="no-print" />
+            </div>
             <div className="abs-table-wrap">
               <table className="abs-table">
                 <thead>

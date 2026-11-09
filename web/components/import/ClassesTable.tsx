@@ -68,7 +68,9 @@ export function ClassesTable({
                   </TableCell>
                   <TableCell>{c.room || "—"}</TableCell>
                   <TableCell>
-                    {c.skip_reason && !willCreate.has(c.teacher_name) ? (
+                    {c.duplicate ? (
+                      <Badge variant="secondary">уже загружено</Badge>
+                    ) : c.skip_reason && !willCreate.has(c.teacher_name) ? (
                       <span className="text-xs text-destructive">{c.skip_reason}</span>
                     ) : c.skip_reason ? (
                       <Badge variant="secondary">добавим</Badge>

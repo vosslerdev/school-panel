@@ -1168,34 +1168,108 @@ export interface AbsenceSummaryRow {
   absences: number;
 }
 
-/** Сводка «предмет — группа — всего пропусков» (P2.2, чтение широкое).
- * Группировка в JS по названию и группе: group_by у Constellation 0.7.1
- * не поддерживается (AGENTS.md, P0 п.7). */
-export async function getAbsencesSummary(run: Runner = gql): Promise<AbsenceSummaryRow[]> {
-  const st = await must<{
-    items: { class: { discipline: { id: number; name: string; group: { id: number; name: string } } } }[];
+export interface AbsenceDetailRow {
+  class_id: number;
+  student_id: number;
+  student: string;
+  discipline: string;
+  group_id: number;
+  group: string;
+  date: string;
+  time_start: string;
+  time_end: string;
+  room: string;
+  teacher_name: string | null;
+}
+
+/** Детальные пропуски за период: студент, пара, дата и фактический преподаватель. */
+export async function getAbsencesDetail(
+  range: AbsencesRange = {},
+  run: Runner = gql,
+): Promise<AbsenceDetailRow[]> {
+  const conditions = ["present: { _eq: false }"];
+  if (range.from || range.to) {
+    const dates: string[] = [];
+    if (range.from) dates.push(`_gte: "${range.from}"`);
+    if (range.to) dates.push(`_lte: "${range.to}"`);
+    conditions.push(`class: { date: { ${dates.join(", ")} } }`);
+  }
+  const data = await must<{
+    items: {
+      student_id: number;
+      student: { id: number; name: string } | null;
+      class: {
+        id: number;
+        date: string;
+        time_start: string;
+        time_end: string;
+        room: string;
+        teacher: { name: string } | null;
+        discipline: {
+          name: string;
+          teacher: { name: string } | null;
+          group: { id: number; name: string };
+        };
+      } | null;
+    }[];
   }>(
     await run(
       `query A {
-  items: status(where: { present: { _eq: false } }) {
-    class { discipline { id name group { id name } } }
+  items: status(where: { ${conditions.join(", ")} }) {
+    student_id
+    student { id name }
+    class {
+      id date time_start time_end room
+      teacher { name }
+      discipline { name teacher { name } group { id name } }
+    }
   }
 }`,
     ),
   );
+
+  return data.items
+    .filter((row) => row.student && row.class)
+    .map((row) => ({
+      class_id: row.class!.id,
+      student_id: row.student_id,
+      student: row.student!.name,
+      discipline: row.class!.discipline.name,
+      group_id: row.class!.discipline.group.id,
+      group: row.class!.discipline.group.name,
+      date: row.class!.date,
+      time_start: row.class!.time_start,
+      time_end: row.class!.time_end,
+      room: row.class!.room,
+      teacher_name: row.class!.teacher?.name ?? row.class!.discipline.teacher?.name ?? null,
+    }))
+    .sort((a, b) =>
+      a.date.localeCompare(b.date) ||
+      a.time_start.localeCompare(b.time_start) ||
+      a.group.localeCompare(b.group) ||
+      a.student.localeCompare(b.student),
+    );
+}
+
+/** Сводка «предмет — группа — всего пропусков» (P2.2, чтение широкое).
+ * Группировка в JS по названию и группе: group_by у Constellation 0.7.1
+ * не поддерживается (AGENTS.md, P0 п.7). */
+export async function getAbsencesSummary(
+  run: Runner = gql,
+  range: AbsencesRange = {},
+): Promise<AbsenceSummaryRow[]> {
+  const details = await getAbsencesDetail(range, run);
   const tally = new Map<string, AbsenceSummaryRow>();
-  for (const r of st.items) {
-    const d = r.class?.discipline;
-    if (!d) continue;
-    const key = `${d.group.id}:${d.name}`;
-    const row = tally.get(key) ?? {
-      discipline: d.name,
-      group_id: d.group.id,
-      group: d.group.name,
+  for (const row of details) {
+    const key = `${row.group_id}:${row.discipline}`;
+    const summary = tally.get(key) ?? {
+      discipline: row.discipline,
+      group_id: row.group_id,
+      group: row.group,
       absences: 0,
     };
-    row.absences += 1;
-    tally.set(key, row);
+    summary.absences += 1;
+    tally.set(key, summary);
   }
   return [...tally.values()];
 }

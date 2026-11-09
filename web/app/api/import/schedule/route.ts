@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
           splits: parsed.splits,
           total: matched.length,
           importable: matched.filter((c) => !c.skip_reason).length,
+          duplicates: matched.filter((c) => c.duplicate).length,
           skipped_cells: parsed.skipped,
           missing_teachers,
           classes: matched,

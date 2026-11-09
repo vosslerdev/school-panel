@@ -5,6 +5,7 @@ import { getSession } from "@/lib/session";
 import {
   answerTicket,
   deleteTicket,
+  escalateTicket,
   getActiveTicketCount,
   getAllTickets,
   type TicketStatus,
@@ -29,16 +30,30 @@ export async function POST(req: NextRequest) {
 
   try {
     if (action === "list") {
-      return NextResponse.json({ data: { items: await getAllTickets(status, session.id) } });
+      return NextResponse.json({ data: { items: await getAllTickets(status, session.id, session.role) } });
     }
     if (action === "active_count") {
-      return NextResponse.json({ data: { count: await getActiveTicketCount() } });
+      return NextResponse.json({ data: { count: await getActiveTicketCount(session.role) } });
     }
     if (action === "answer") {
       await answerTicket(Number(body.id), session.id, {
         reply: body.reply === undefined ? undefined : String(body.reply ?? ""),
         status: body.status && body.status !== "ALL" ? (body.status as TicketStatus) : undefined,
         actorRole: session.role,
+      });
+      return NextResponse.json({ data: { ok: true } });
+    }
+    if (action === "escalate") {
+      if (session.role !== "DEAN_ADMIN") {
+        return NextResponse.json({ errors: [{ message: "Передавать обращение может администратор деканата" }] }, { status: 403 });
+      }
+      const id = Number(body.id);
+      const subject = await escalateTicket(id, session.id);
+      await writeAudit(sessionActor(session), {
+        action: "escalate",
+        entity: "support_ticket",
+        entityId: id,
+        summary: `Обращение «${subject}» передано главному администратору`,
       });
       return NextResponse.json({ data: { ok: true } });
     }

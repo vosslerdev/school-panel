@@ -247,7 +247,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ data: overview });
       }
       case "absences_summary": {
-        const items = await getAbsencesSummary(run);
+        const items = await getAbsencesSummary(run, parseAbsencesRange(body.date_from, body.date_to));
         return NextResponse.json({ data: { items } });
       }
       case "my_disciplines": {

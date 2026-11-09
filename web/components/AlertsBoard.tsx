@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { BellRing, CheckCircle2, MoreHorizontal, PlayCircle, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
+import { BellRing, CheckCircle2, Forward, MoreHorizontal, PlayCircle, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +13,7 @@ import { Menu } from "@/components/panelui/menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TicketConversation } from "@/components/TicketConversation";
 import type { Role } from "@/lib/jwt";
-import { TICKET_STATUS_LABEL, ticketElapsed, type Ticket, type TicketStatus } from "@/lib/tickets-shared";
+import { TICKET_QUEUE_LABEL, TICKET_STATUS_LABEL, ticketElapsed, type Ticket, type TicketStatus } from "@/lib/tickets-shared";
 
 const STATUS_VARIANT: Record<TicketStatus, "default" | "secondary" | "outline"> = {
   new: "default",
@@ -94,6 +94,22 @@ export function AlertsBoard({ role }: { role: Role }) {
     void load();
   };
 
+  const escalate = async (id: number) => {
+    setBusy(id);
+    const res = await adminApi<{ ok: boolean }>({ action: "escalate", id });
+    setBusy(null);
+    if (res.errors) {
+      toast({ message: "Не удалось передать обращение", state: "error", description: res.errors.map((e) => e.message).join("; ") });
+      return;
+    }
+    toast({ message: "Обращение передано главному администратору", state: "success" });
+    window.dispatchEvent(new Event("tickets-changed"));
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("ticket");
+    router.replace(`${pathname}${params.size ? `?${params.toString()}` : ""}`);
+    void load();
+  };
+
   const remove = async (id: number) => {
     setBusy(id);
     const res = await adminApi<{ ok: boolean }>({ action: "delete", id });
@@ -115,6 +131,7 @@ export function AlertsBoard({ role }: { role: Role }) {
 
   const open = (items ?? []).filter((ticket) => ticket.status !== "resolved").length;
   const selected = items?.find((ticket) => ticket.id === selectedId) ?? items?.[0];
+  const canModerate = role === "ADMIN" || selected?.assignedToRole === "DEAN_ADMIN";
   const selectTicket = (id: number) => {
     const params = new URLSearchParams(searchParams.toString());
     params.set("ticket", String(id));
@@ -176,6 +193,10 @@ export function AlertsBoard({ role }: { role: Role }) {
                 <span>{selected.authorName}</span>
                 {selected.authorEmail && <span>{selected.authorEmail}</span>}
                 <time dateTime={selected.createdAt}>{fmt(selected.createdAt)}</time>
+                <span>Очередь: {TICKET_QUEUE_LABEL[selected.assignedToRole]}</span>
+                {selected.escalatedBy && selected.escalatedAt && (
+                  <span>Передал: {selected.escalatedBy} · {ticketElapsed(selected.escalatedAt)} назад</span>
+                )}
                 <span>
                   {selected.claimedBy && selected.claimedAt
                     ? `Взял: ${selected.claimedBy} · ${ticketElapsed(selected.claimedAt)} назад`
@@ -185,58 +206,69 @@ export function AlertsBoard({ role }: { role: Role }) {
             </div>
             <div className="flex items-center gap-2">
               <Badge variant={STATUS_VARIANT[selected.status]}>{TICKET_STATUS_LABEL[selected.status]}</Badge>
-              <Menu>
-                <Menu.Trigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon-sm"
-                      aria-label="Действия с обращением"
-                      disabled={busy === selected.id}
-                    />
-                  }
-                >
-                  <MoreHorizontal />
-                </Menu.Trigger>
-                <Menu.Content align="end">
-                  {selected.status === "new" && (
-                    <Menu.Item onClick={() => void act(selected.id, { status: "in_progress" })}>
-                      <PlayCircle /> В работу
-                    </Menu.Item>
-                  )}
-                  {selected.status !== "resolved" && (
-                    <Menu.Item
-                      onClick={() =>
-                        void act(selected.id, {
-                          status: "resolved",
-                          ...((replies[selected.id] ?? "").trim() ? { reply: replies[selected.id] } : {}),
-                        })
-                      }
-                    >
-                      <CheckCircle2 /> Завершить тикет
-                    </Menu.Item>
-                  )}
-                  {selected.status === "resolved" && (
-                    <Menu.Item onClick={() => void act(selected.id, { status: "in_progress" })}>
-                      <RotateCcw /> Открыть заново
-                    </Menu.Item>
-                  )}
-                  {role === "ADMIN" && (
-                    <>
-                      <Menu.Separator />
+              {canModerate && (
+                <Menu>
+                  <Menu.Trigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-sm"
+                        aria-label="Действия с обращением"
+                        disabled={busy === selected.id}
+                      />
+                    }
+                  >
+                    <MoreHorizontal />
+                  </Menu.Trigger>
+                  <Menu.Content align="end">
+                    {selected.status !== "resolved" &&
+                      (selected.status === "new" || (role === "ADMIN" && selected.assignedToRole === "DEAN_ADMIN")) && (
+                        <Menu.Item onClick={() => void act(selected.id, { status: "in_progress" })}>
+                          <PlayCircle /> {role === "ADMIN" ? "Взять в работу" : "В работу"}
+                        </Menu.Item>
+                      )}
+                    {selected.status !== "resolved" && (
                       <Menu.Item
-                        variant="destructive"
-                        disabled={selected.status !== "resolved"}
-                        onClick={() => void remove(selected.id)}
+                        onClick={() =>
+                          void act(selected.id, {
+                            status: "resolved",
+                            ...((replies[selected.id] ?? "").trim() ? { reply: replies[selected.id] } : {}),
+                          })
+                        }
                       >
-                        <Trash2 /> Удалить из списка
-                        {selected.status !== "resolved" && <Menu.Description>только завершённое</Menu.Description>}
+                        <CheckCircle2 /> Завершить тикет
                       </Menu.Item>
-                    </>
-                  )}
-                </Menu.Content>
-              </Menu>
+                    )}
+                    {selected.status === "resolved" && (
+                      <Menu.Item onClick={() => void act(selected.id, { status: "in_progress" })}>
+                        <RotateCcw /> Открыть заново
+                      </Menu.Item>
+                    )}
+                    {role === "DEAN_ADMIN" && selected.assignedToRole === "DEAN_ADMIN" && selected.status !== "resolved" && (
+                      <>
+                        <Menu.Separator />
+                        <Menu.Item onClick={() => void escalate(selected.id)}>
+                          <Forward /> Передать главному администратору
+                        </Menu.Item>
+                      </>
+                    )}
+                    {role === "ADMIN" && (
+                      <>
+                        <Menu.Separator />
+                        <Menu.Item
+                          variant="destructive"
+                          disabled={selected.status !== "resolved"}
+                          onClick={() => void remove(selected.id)}
+                        >
+                          <Trash2 /> Удалить из списка
+                          {selected.status !== "resolved" && <Menu.Description>только завершённое</Menu.Description>}
+                        </Menu.Item>
+                      </>
+                    )}
+                  </Menu.Content>
+                </Menu>
+              )}
             </div>
           </div>
 
@@ -244,12 +276,12 @@ export function AlertsBoard({ role }: { role: Role }) {
             ticket={selected}
             initialOwn={false}
             fill
-            inputId={selected.status === "resolved" ? undefined : `admin-reply-${selected.id}`}
+            inputId={canModerate && selected.status !== "resolved" ? `admin-reply-${selected.id}` : undefined}
             value={replies[selected.id] ?? ""}
             sending={busy === selected.id}
-            placeholder="Напишите преподавателю"
-            onValueChange={selected.status === "resolved" ? undefined : (value) => setReplies((current) => ({ ...current, [selected.id]: value }))}
-            onSend={selected.status === "resolved" ? undefined : () => void act(selected.id, { reply: replies[selected.id] })}
+            placeholder="Напишите автору обращения"
+            onValueChange={canModerate && selected.status !== "resolved" ? (value) => setReplies((current) => ({ ...current, [selected.id]: value })) : undefined}
+            onSend={canModerate && selected.status !== "resolved" ? () => void act(selected.id, { reply: replies[selected.id] }) : undefined}
           />
         </section>
       )}

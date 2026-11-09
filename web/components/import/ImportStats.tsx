@@ -46,7 +46,7 @@ export function ImportStats({ preview, importable }: { preview: PreviewData; imp
       <Stat
         label="К импорту"
         value={importable}
-        hint={`из них ${withSubgroup} — отдельными подгруппами`}
+        hint={`${withSubgroup} — отдельными подгруппами · дубликатов ${preview.duplicates}`}
         icon={CheckCircle2}
       />
       <Stat

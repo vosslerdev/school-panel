@@ -230,9 +230,9 @@ function createDemoDatabase(): DemoDatabase {
   }));
 
   const tickets = [
-    { id: 1, user_id: 2, subject: "Не отображается группа в расписании", body: "Добрый день! В календаре не вижу занятия группы ИТ-32 на следующую неделю.", status: "in_progress", admin_reply: "Проверяем назначение дисциплины.", admin_id: 1, claimed_by: 1, claimed_at: timeAt(90), created_at: timeAt(240), updated_at: timeAt(90), resolved_at: null },
-    { id: 2, user_id: 3, subject: "Ошибка в ФИО студента", body: "В группе ПИ-21 нужно исправить фамилию студента.", status: "new", admin_reply: null, admin_id: null, claimed_by: null, claimed_at: null, created_at: timeAt(55), updated_at: timeAt(55), resolved_at: null },
-    { id: 3, user_id: 5, subject: "Выгрузка отчёта за семестр", body: "Подскажите, как получить общий отчёт по всем группам?", status: "resolved", admin_reply: "Откройте «Пропуски» и нажмите «Экспорт».", admin_id: 1, claimed_by: 1, claimed_at: timeAt(2_000), created_at: timeAt(2_800), updated_at: timeAt(1_800), resolved_at: timeAt(1_800) },
+    { id: 1, user_id: 2, subject: "Не отображается группа в расписании", body: "Добрый день! В календаре не вижу занятия группы ИТ-32 на следующую неделю.", status: "in_progress", admin_reply: "Проверяем назначение дисциплины.", admin_id: 1, assigned_to_role: "ADMIN", escalated_by: null, escalated_at: null, claimed_by: 1, claimed_at: timeAt(90), created_at: timeAt(240), updated_at: timeAt(90), resolved_at: null },
+    { id: 2, user_id: 3, subject: "Ошибка в ФИО студента", body: "В группе ПИ-21 нужно исправить фамилию студента.", status: "new", admin_reply: null, admin_id: null, assigned_to_role: "DEAN_ADMIN", escalated_by: null, escalated_at: null, claimed_by: null, claimed_at: null, created_at: timeAt(55), updated_at: timeAt(55), resolved_at: null },
+    { id: 3, user_id: 5, subject: "Выгрузка отчёта за семестр", body: "Подскажите, как получить общий отчёт по всем группам?", status: "resolved", admin_reply: "Откройте «Пропуски» и нажмите «Экспорт».", admin_id: 1, assigned_to_role: "ADMIN", escalated_by: null, escalated_at: null, claimed_by: 1, claimed_at: timeAt(2_000), created_at: timeAt(2_800), updated_at: timeAt(1_800), resolved_at: timeAt(1_800) },
   ];
   const ticketMessages = [
     { id: 1, ticket_id: 1, user_id: 2, body: "Добрый день! В календаре не вижу занятия группы ИТ-32 на следующую неделю.", created_at: timeAt(240) },
@@ -339,6 +339,7 @@ function relation(
     case "audit_log.actor": return one("app_user", "id", row.actor_id);
     case "support_ticket.user": return one("app_user", "id", row.user_id);
     case "support_ticket.claimer": return one("app_user", "id", row.claimed_by);
+    case "support_ticket.escalated_by_user": return one("app_user", "id", row.escalated_by);
     case "support_ticket.messages": return many("support_ticket_message", "ticket_id");
     case "support_ticket_message.user": return one("app_user", "id", row.user_id);
     case "teacher_login_key.teacher": return one("teacher");
@@ -541,6 +542,9 @@ function insertRow(db: DemoDatabase, table: string, input: DemoRow): DemoRow {
     value.status ??= "new";
     value.created_at ??= now;
     value.updated_at ??= now;
+    value.assigned_to_role ??= "DEAN_ADMIN";
+    value.escalated_by ??= null;
+    value.escalated_at ??= null;
     value.claimed_by ??= null;
     value.claimed_at ??= null;
   }

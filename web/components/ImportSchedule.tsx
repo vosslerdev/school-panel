@@ -224,6 +224,21 @@ export function ImportSchedule() {
         <>
           <ImportStats preview={preview} importable={importableCount} />
 
+          {preview.duplicates > 0 && (
+            <div className="rounded-2xl border border-warning/30 bg-warning/5 p-4 text-sm">
+              <div className="font-medium">
+                {importableCount === 0
+                  ? "Это расписание уже загружено"
+                  : `В файле уже загружены пары: ${preview.duplicates}`}
+              </div>
+              <p className="mt-1 text-muted-foreground">
+                {importableCount === 0
+                  ? "Все занятия из файла есть в системе. Повторный импорт недоступен."
+                  : "Совпавшие занятия будут пропущены, новые можно импортировать."}
+              </p>
+            </div>
+          )}
+
           <GroupsCard
             title={preview.title}
             faculty={preview.faculty}

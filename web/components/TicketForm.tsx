@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CreateTicketButton } from "@/components/CreateTicketButton";
 import { TicketConversation } from "@/components/TicketConversation";
-import type { Ticket } from "@/lib/tickets-shared";
+import { TICKET_QUEUE_LABEL, type Ticket } from "@/lib/tickets-shared";
 
 const STATUS_LABEL: Record<Ticket["status"], string> = {
   new: "новый",
@@ -140,6 +140,10 @@ export function TicketForm() {
               <div>
                 <h2 className="text-lg font-semibold tracking-tight break-words">{selected.subject}</h2>
                 <time className="text-xs text-muted-foreground" dateTime={selected.createdAt}>{fmt(selected.createdAt)}</time>
+                <span className="block text-xs text-muted-foreground">
+                  Очередь: {TICKET_QUEUE_LABEL[selected.assignedToRole]}
+                  {selected.escalatedBy ? ` · передал ${selected.escalatedBy}` : ""}
+                </span>
               </div>
               <Badge variant={STATUS_VARIANT[selected.status]}>{STATUS_LABEL[selected.status]}</Badge>
             </div>

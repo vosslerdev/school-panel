@@ -28,8 +28,11 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       <SidebarNav role={session.role} user={user} />
       <SidebarInset className="min-w-0">
         <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
-          <SidebarTrigger className="-ml-1" />
-          <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />
+          <SidebarTrigger className="-ml-1 md:hidden" />
+          <Separator
+            orientation="vertical"
+            className="mr-2 data-vertical:h-4 data-vertical:self-auto md:hidden"
+          />
           <PanelBreadcrumb />
           <div className="ml-auto flex items-center gap-2">
             {isDemoMode() && (

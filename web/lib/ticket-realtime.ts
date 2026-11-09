@@ -2,6 +2,7 @@ import "server-only";
 
 import { gqlAdmin } from "@/lib/graphql";
 import type { Role } from "@/lib/jwt";
+import type { TicketQueue } from "@/lib/tickets-shared";
 
 // Realtime тикетов (ADR-003): после мутации BFF публикует событие в in-process
 // шину, а GET /api/tickets/stream раздаёт его подписчикам по SSE. Отдельный
@@ -14,6 +15,7 @@ export interface TicketUpdateEvent {
   subject: string;
   authorId: number;
   deaneryId: number | null;
+  assignedToRole: TicketQueue;
   /** Кто вызвал изменение; своё событие браузерное уведомление не показывает. */
   actorId: number | null;
   actorRole: Role | null;
@@ -25,6 +27,7 @@ export interface TicketScope {
   status: string;
   authorId: number;
   deaneryId: number | null;
+  assignedToRole: TicketQueue;
 }
 
 type Listener = (event: TicketUpdateEvent) => void;
@@ -54,6 +57,7 @@ export async function ticketScope(ticketId: number): Promise<TicketScope | null>
       subject: string;
       status: string;
       user_id: number;
+      assigned_to_role: TicketQueue;
       user: {
         deanery_id: number | null;
         teacher: { department: { deanery_id: number } | null } | null;
@@ -65,6 +69,7 @@ export async function ticketScope(ticketId: number): Promise<TicketScope | null>
     subject
     status
     user_id
+    assigned_to_role
     user { deanery_id teacher { department { deanery_id } } }
   }
 }`,
@@ -77,6 +82,7 @@ export async function ticketScope(ticketId: number): Promise<TicketScope | null>
     status: ticket.status,
     authorId: ticket.user_id,
     deaneryId: ticket.user?.teacher?.department?.deanery_id ?? ticket.user?.deanery_id ?? null,
+    assignedToRole: ticket.assigned_to_role,
   };
 }
 
@@ -92,6 +98,7 @@ export async function publishTicketUpdate(
         subject: scope.subject,
         authorId: scope.authorId,
         deaneryId: scope.deaneryId,
+        assignedToRole: scope.assignedToRole,
         actorId: actor?.id ?? null,
         actorRole: actor?.role ?? null,
       });

@@ -21,12 +21,14 @@ interface Identity {
   deaneryId?: number;
 }
 
-/** Тот же скоуп, что у списка тикетов: автор, глобальный и свой деканат. */
+/** Автор и ADMIN получают всё; DEAN_ADMIN — только текущую очередь своего деканата. */
 function allows(identity: Identity, event: TicketUpdateEvent): boolean {
   return (
     identity.role === "ADMIN" ||
     identity.userId === event.authorId ||
-    (identity.role === "DEAN_ADMIN" && identity.deaneryId === event.deaneryId)
+    (identity.role === "DEAN_ADMIN" &&
+      identity.deaneryId === event.deaneryId &&
+      event.assignedToRole === "DEAN_ADMIN")
   );
 }
 

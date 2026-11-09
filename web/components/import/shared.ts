@@ -18,6 +18,7 @@ export interface ParsedClass {
   teacher_status: "matched" | "not_found";
   teacher_db_name?: string;
   discipline_status: "unknown" | "exists" | "new" | "blocked";
+  duplicate?: boolean;
   skip_reason?: string;
 }
 
@@ -64,6 +65,7 @@ export interface PreviewData {
   groups: GroupInfo[];
   splits: SplitInfo[];
   total: number;
+  duplicates: number;
   skipped_cells: SkippedCell[];
   missing_teachers: MissingTeacher[];
   classes: ParsedClass[];

@@ -3,12 +3,7 @@ import "server-only";
 import ExcelJS from "exceljs";
 
 import { gql, type Runner } from "@/lib/graphql";
-import {
-  getAbsencesSummary,
-  getGroupsOverview,
-  getStudentAbsences,
-  type AbsenceSummaryRow,
-} from "@/lib/teacher";
+import { getAbsencesDetail, getGroupsOverview, getStudentAbsences } from "@/lib/teacher";
 import type { AbsencesRange } from "@/lib/teacher";
 
 // Выгрузка отчётов в Excel и CSV. Данные собираются на сервере тем же
@@ -29,15 +24,19 @@ export interface ReportColumn {
   numeric?: boolean;
 }
 
-export interface ReportTable {
-  sheet: string;
+export interface ReportSection {
   title: string;
-  /** подпись под заголовком: кто и когда сформировал */
-  subtitle: string;
   columns: ReportColumn[];
   rows: (string | number)[][];
-  /** итоговая строка внизу, если отчёт её имеет */
   total?: (string | number)[];
+}
+
+export interface ReportTable extends ReportSection {
+  sheet: string;
+  /** подпись под заголовком: кто и когда сформировал */
+  subtitle: string;
+  /** дополнительные таблицы после основной */
+  appendices?: ReportSection[];
 }
 
 const MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
@@ -64,33 +63,96 @@ function ru(value: string | number): string {
   return typeof value === "number" ? String(value) : value;
 }
 
-/** Сводка «предмет · группа · пропусков» — та же, что на странице «Пропуски». */
+/** Детальный журнал пропусков, статистика студентов и сводка по предметам. */
 export async function summaryReport(
-  opts: { groupId?: number | null; actorEmail: string },
+  opts: { groupId?: number | null; actorEmail: string; range?: AbsencesRange },
   run: Runner = gql,
 ): Promise<ReportTable> {
-  const all = await getAbsencesSummary(run);
-  const rows: AbsenceSummaryRow[] = opts.groupId
-    ? all.filter((r) => Number(r.group_id) === opts.groupId)
-    : all;
-  const sorted = [...rows].sort(
+  const all = await getAbsencesDetail(opts.range ?? {}, run);
+  const details = opts.groupId ? all.filter((row) => row.group_id === opts.groupId) : all;
+  const total = details.length;
+  const period = opts.range?.from || opts.range?.to
+    ? `Период: с ${opts.range.from ?? "начала"} по ${opts.range.to ?? "сегодня"} · `
+    : "Период: всё время · ";
+
+  const studentTally = new Map<string, { student: string; group: string; absences: number }>();
+  const subjectTally = new Map<string, { discipline: string; group: string; absences: number }>();
+  for (const row of details) {
+    const studentKey = `${row.student_id}:${row.group_id}`;
+    const student = studentTally.get(studentKey) ?? { student: row.student, group: row.group, absences: 0 };
+    student.absences += 1;
+    studentTally.set(studentKey, student);
+
+    const subjectKey = `${row.group_id}:${row.discipline}`;
+    const subject = subjectTally.get(subjectKey) ?? {
+      discipline: row.discipline,
+      group: row.group,
+      absences: 0,
+    };
+    subject.absences += 1;
+    subjectTally.set(subjectKey, subject);
+  }
+
+  const students = [...studentTally.values()].sort(
+    (a, b) => b.absences - a.absences || a.student.localeCompare(b.student),
+  );
+  const subjects = [...subjectTally.values()].sort(
     (a, b) => b.absences - a.absences || a.discipline.localeCompare(b.discipline),
   );
-  const total = sorted.reduce((sum, r) => sum + r.absences, 0);
 
   return {
     sheet: "Пропуски",
     title: opts.groupId
-      ? `Пропуски по предметам и группам — ${sorted[0]?.group ?? "выбранная группа"}`
+      ? `Пропуски по предметам и группам — ${details[0]?.group ?? "выбранная группа"}`
       : "Пропуски по предметам и группам",
-    subtitle: `Сформировано ${formattedToday()} · ${opts.actorEmail}`,
+    subtitle: `${period}Сформировано ${formattedToday()} · ${opts.actorEmail}`,
     columns: [
-      { title: "Предмет", width: 48 },
+      { title: "Студент", width: 34 },
       { title: "Группа", width: 18 },
-      { title: "Пропусков", width: 12, numeric: true },
+      { title: "Дата", width: 14 },
+      { title: "Время", width: 16 },
+      { title: "Предмет", width: 46 },
+      { title: "Аудитория", width: 16 },
+      { title: "Преподаватель", width: 34 },
     ],
-    rows: sorted.map((r) => [r.discipline, r.group, r.absences]),
-    total: ["Итого", "", total],
+    rows: details.map((row) => [
+      row.student,
+      row.group,
+      row.date,
+      `${row.time_start.slice(0, 5)}–${row.time_end.slice(0, 5)}`,
+      row.discipline,
+      row.room,
+      row.teacher_name ?? "—",
+    ]),
+    total: ["Итого пропусков", "", "", "", "", "", total],
+    appendices: [
+      {
+        title: "Статистика по студентам",
+        columns: [
+          { title: "Студент", width: 34 },
+          { title: "Группа", width: 18 },
+          { title: "Пропущено пар", width: 16, numeric: true },
+          { title: "Доля всех пропусков", width: 20 },
+        ],
+        rows: students.map((row) => [
+          row.student,
+          row.group,
+          row.absences,
+          `${total ? ((row.absences / total) * 100).toFixed(1).replace(".", ",") : "0"}%`,
+        ]),
+        total: ["Итого", "", total, total ? "100%" : "0%"],
+      },
+      {
+        title: "Сводка по предметам",
+        columns: [
+          { title: "Предмет", width: 46 },
+          { title: "Группа", width: 18 },
+          { title: "Пропусков", width: 12, numeric: true },
+        ],
+        rows: subjects.map((row) => [row.discipline, row.group, row.absences]),
+        total: ["Итого", "", total],
+      },
+    ],
   };
 }
 
@@ -171,7 +233,9 @@ export function buildReport(
   input: { groupId?: number | null; onlyWithAbsences?: boolean; studentId?: number; actorEmail: string; range?: AbsencesRange; includeArchived?: boolean },
   run?: Runner,
 ): Promise<ReportTable> {
-  if (kind === "summary") return summaryReport({ groupId: input.groupId, actorEmail: input.actorEmail }, run);
+  if (kind === "summary") {
+    return summaryReport({ groupId: input.groupId, actorEmail: input.actorEmail, range: input.range }, run);
+  }
   if (kind === "students") {
     return studentsReport({ onlyWithAbsences: input.onlyWithAbsences, actorEmail: input.actorEmail, range: input.range, includeArchived: input.includeArchived }, run);
   }
@@ -183,16 +247,26 @@ export function buildReport(
 export function renderCsv(table: ReportTable): string {
   const escape = (value: string | number): string => {
     const text = ru(value);
-    return /[";\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    const safe = /^\s*[=+\-@]/.test(text) ? `'${text}` : text;
+    return /[";\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
   const lines = [
-    [escape(table.title)].join(""),
-    [escape(table.subtitle)].join(""),
+    escape(table.title),
+    escape(table.subtitle),
     "",
     table.columns.map((c) => escape(c.title)).join(";"),
     ...table.rows.map((row) => row.map(escape).join(";")),
   ];
   if (table.total) lines.push(table.total.map(escape).join(";"));
+  for (const section of table.appendices ?? []) {
+    lines.push(
+      "",
+      escape(section.title),
+      section.columns.map((column) => escape(column.title)).join(";"),
+      ...section.rows.map((row) => row.map(escape).join(";")),
+    );
+    if (section.total) lines.push(section.total.map(escape).join(";"));
+  }
   return "﻿" + lines.join("\r\n");
 }
 
@@ -240,6 +314,37 @@ export async function renderXlsx(table: ReportTable): Promise<Buffer> {
       cell.font = { bold: true };
       cell.border = { top: { style: "thin", color: { argb: "FFCBD5E1" } } };
     });
+  }
+
+  for (const section of table.appendices ?? []) {
+    ws.addRow([]);
+    const sectionTitle = ws.addRow([section.title]);
+    ws.mergeCells(sectionTitle.number, 1, sectionTitle.number, table.columns.length);
+    sectionTitle.font = { bold: true, size: 12 };
+
+    const sectionHeader = ws.addRow(section.columns.map((column) => column.title));
+    section.columns.forEach((column, index) => {
+      const cell = sectionHeader.getCell(index + 1);
+      cell.font = { bold: true };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
+      cell.border = { bottom: { style: "thin", color: { argb: "FFCBD5E1" } } };
+      if (column.numeric) cell.alignment = { horizontal: "right" };
+    });
+    for (const row of section.rows) {
+      const added = ws.addRow(row);
+      section.columns.forEach((column, index) => {
+        const cell = added.getCell(index + 1);
+        if (column.numeric) cell.alignment = { horizontal: "right" };
+        cell.border = { bottom: { style: "hair", color: { argb: "FFE2E8F0" } } };
+      });
+    }
+    if (section.total) {
+      const totalRow = ws.addRow(section.total);
+      totalRow.eachCell((cell) => {
+        cell.font = { bold: true };
+        cell.border = { top: { style: "thin", color: { argb: "FFCBD5E1" } } };
+      });
+    }
   }
 
   const buffer = await wb.xlsx.writeBuffer();

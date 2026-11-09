@@ -161,6 +161,10 @@ SGD = {"student": GD}
 # deanery_id администратора деканата. Используется для пользователей, тикетов
 # и аудита: DEAN_ADMIN — полный администратор внутри своего namespace.
 DU = {"_or": [{"teacher": TD}, {"deanery_id": DE}]}
+# В очередь деканата входят только непереданные в ADMIN обращения. Свой
+# тикет DEAN_ADMIN продолжает читать и дополнять и после передачи вверх.
+DEAN_ASSIGNED_TICKET = {"_and": [{"user": DU}, {"assigned_to_role": {"_eq": "DEAN_ADMIN"}}]}
+DEAN_READ_TICKET = {"_or": [{"user_id": ME}, DEAN_ASSIGNED_TICKET]}
 # Дисциплина связана с деканатом через группу или любого назначенного
 # преподавателя; у пары дополнительно учитывается фактический ведущий.
 DISC = {"_or": [GD, {"teacher": TD}, {"teacher_assignments": {"teacher": TD}}]}
@@ -187,8 +191,8 @@ DEAN_ADMIN = [
     ("class", "select", CLS),
     # полные отчёты: все отметки студентов деканата
     ("status", "select", SGD),
-    ("support_ticket", "select", {"user": DU}),
-    ("support_ticket_message", "select", {"ticket": {"user": DU}}),
+    ("support_ticket", "select", DEAN_READ_TICKET),
+    ("support_ticket_message", "select", {"ticket": DEAN_READ_TICKET}),
     # журнал действий учётных записей деканата; строки без доказуемой
     # принадлежности к деканату скрыты (fail closed)
     ("audit_log", "select", {"actor": DU}),
@@ -242,11 +246,15 @@ DEAN_ADMIN_WRITE = [
     ("status", "insert", SGD),
     ("status", "update", SGD),
     ("status", "delete", SGD),
-    # тикеты: создать свой, ответить пользователям своего деканата
-    ("support_ticket", "insert", {"user_id": ME}, ["user_id", "subject", "body"]),
-    ("support_ticket", "update", {"user": DU}),
+    # тикеты: свой сразу в ADMIN; moderировать только очередь деканата,
+    # а в собственный переданный тикет можно дописывать как автору
+    ("support_ticket", "insert", {"user_id": ME}, ["user_id", "subject", "body", "assigned_to_role"]),
+    ("support_ticket", "update", DEAN_ASSIGNED_TICKET),
     ("support_ticket_message", "insert", {
-        "_and": [{"ticket": {"user": DU}}, {"user_id": ME}],
+        "_and": [
+            {"user_id": ME},
+            {"ticket": {"_or": [{"user_id": ME}, DEAN_ASSIGNED_TICKET]}},
+        ],
     }, ["ticket_id", "user_id", "body"]),
 ]
 

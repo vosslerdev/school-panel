@@ -8,6 +8,9 @@ object_relationships:
   - name: claimer
     using:
       foreign_key_constraint_on: claimed_by
+  - name: escalated_by_user
+    using:
+      foreign_key_constraint_on: escalated_by
   - name: user
     using:
       foreign_key_constraint_on: user_id
@@ -33,6 +36,7 @@ insert_permissions:
         - user_id
         - subject
         - body
+        - assigned_to_role
   - role: TEACHER
     permission:
       check:
@@ -52,14 +56,20 @@ select_permissions:
     permission:
       columns: "*"
       filter:
-        user:
-          _or:
-            - teacher:
-                department:
-                  deanery_id:
-                    _eq: X-Hasura-Deanery-Id
-            - deanery_id:
-                _eq: X-Hasura-Deanery-Id
+        _or:
+          - user_id:
+              _eq: X-Hasura-User-Id
+          - _and:
+              - user:
+                  _or:
+                    - teacher:
+                        department:
+                          deanery_id:
+                            _eq: X-Hasura-Deanery-Id
+                    - deanery_id:
+                        _eq: X-Hasura-Deanery-Id
+              - assigned_to_role:
+                  _eq: DEAN_ADMIN
       allow_aggregations: true
   - role: TEACHER
     permission:
@@ -78,23 +88,29 @@ update_permissions:
     permission:
       columns: "*"
       filter:
-        user:
-          _or:
-            - teacher:
-                department:
-                  deanery_id:
+        _and:
+          - user:
+              _or:
+                - teacher:
+                    department:
+                      deanery_id:
+                        _eq: X-Hasura-Deanery-Id
+                - deanery_id:
                     _eq: X-Hasura-Deanery-Id
-            - deanery_id:
-                _eq: X-Hasura-Deanery-Id
+          - assigned_to_role:
+              _eq: DEAN_ADMIN
       check:
-        user:
-          _or:
-            - teacher:
-                department:
-                  deanery_id:
+        _and:
+          - user:
+              _or:
+                - teacher:
+                    department:
+                      deanery_id:
+                        _eq: X-Hasura-Deanery-Id
+                - deanery_id:
                     _eq: X-Hasura-Deanery-Id
-            - deanery_id:
-                _eq: X-Hasura-Deanery-Id
+          - assigned_to_role:
+              _eq: DEAN_ADMIN
 delete_permissions:
   - role: ADMIN
     permission:

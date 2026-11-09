@@ -28,20 +28,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarRail,
-  SidebarSeparator,
-} from "@/components/ui/sidebar";
+import { cn } from "cn";
+
+import { NavRail } from "@/components/panelui/nav-rail";
+import { Sidebar, useSidebar } from "@/components/ui/sidebar";
 import { SidebarCalendar } from "@/components/SidebarCalendar";
 import { UserMenu } from "@/components/UserMenu";
 import { Role } from "@/lib/jwt";
@@ -171,75 +161,87 @@ function visibleGroups(role: Role): NavGroup[] {
 export function SidebarNav({
   role,
   user,
+  className,
+  style,
   ...props
 }: { role: Role; user: SessionUser } & React.ComponentProps<typeof Sidebar>) {
   const pathname = usePathname();
+  const { state, isMobile, setOpen } = useSidebar();
   const activeTickets = useActiveTicketCount(role === "ADMIN" || role === "DEAN_ADMIN");
+  const collapsed = state === "collapsed" && !isMobile;
 
   return (
-    <Sidebar collapsible="icon" {...props}>
-      <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton asChild size="lg" className="data-[slot=sidebar-menu-button]:p-1.5">
-              <Link href="/">
-                <span className="grid size-6 shrink-0 place-items-center rounded-md bg-sidebar-primary text-[11px] font-bold text-sidebar-primary-foreground">
-                  УП
-                </span>
-                <span className="grid flex-1 text-left leading-tight">
-                  <span className="truncate text-sm font-semibold">Учёт посещаемости</span>
-                  <span className="truncate text-xs font-normal text-muted-foreground">
-                    {ROLE_LABEL[role]}
-                  </span>
-                </span>
-              </Link>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarHeader>
+    <Sidebar
+      collapsible="icon"
+      className={cn("border-r-0 bg-background p-2", className)}
+      style={{ "--sidebar-width-icon": "4.5rem", ...style } as React.CSSProperties}
+      {...props}
+    >
+      <NavRail
+        aria-label="Основная навигация"
+        collapsed={collapsed}
+        onCollapsedChange={(nextCollapsed) => setOpen(!nextCollapsed)}
+        expandedWidth="100%"
+        className="h-full overflow-y-auto max-md:rounded-none max-md:ring-0 max-md:dark:ring-0"
+      >
+        <NavRail.Header>
+          <NavRail.Brand
+            href="/"
+            render={<Link href="/" />}
+            label={`Учёт посещаемости — ${ROLE_LABEL[role]}`}
+            icon={<span className="text-[11px] font-bold">УП</span>}
+          >
+            <span className="grid leading-tight">
+              <span className="truncate">Учёт посещаемости</span>
+              <span className="truncate text-xs font-normal text-muted-foreground">
+                {ROLE_LABEL[role]}
+              </span>
+            </span>
+          </NavRail.Brand>
+          <NavRail.Trigger
+            className="max-md:hidden"
+            expandLabel="Развернуть навигацию"
+            collapseLabel="Свернуть навигацию"
+          />
+        </NavRail.Header>
 
-      <SidebarContent>
         {visibleGroups(role).map((group) => (
-          <SidebarGroup key={group.title}>
-            <SidebarGroupLabel>{group.title}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {group.items.map((item) => {
-                  const active = item.href === "/"
-                    ? pathname === "/"
-                    : pathname === item.href || pathname.startsWith(`${item.href}/`);
-                  return (
-                    <SidebarMenuItem key={item.href}>
-                      <SidebarMenuButton asChild tooltip={item.label} isActive={active}>
-                        <Link href={item.href}>
-                          <item.icon />
-                          <span>{item.label}</span>
-                          {item.href === "/alerts" && activeTickets > 0 && (
-                            <span
-                              role="img"
-                              aria-label={`Активных обращений: ${activeTickets}`}
-                              title={`Активных обращений: ${activeTickets}`}
-                              className="ml-auto size-2 shrink-0 rounded-full bg-destructive group-data-[collapsible=icon]:hidden"
-                            />
-                          )}
-                        </Link>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  );
-                })}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
+          <NavRail.Group key={group.title} label={group.title}>
+            {group.items.map((item) => {
+              const active = item.href === "/"
+                ? pathname === "/"
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const hasActiveTickets = item.href === "/alerts" && activeTickets > 0;
+              return (
+                <NavRail.Item
+                  key={item.href}
+                  href={item.href}
+                  render={<Link href={item.href} />}
+                  active={active}
+                  icon={<item.icon />}
+                  label={hasActiveTickets ? `Алерты, активных обращений: ${activeTickets}` : item.label}
+                >
+                  {item.label}
+                  {hasActiveTickets && (
+                    <NavRail.Badge
+                      title={`Активных обращений: ${activeTickets}`}
+                      className="bg-destructive/10 text-destructive group-data-[active]/item:bg-destructive/15 group-data-[active]/item:text-destructive group-data-[icons-only]/item:bg-destructive"
+                    >
+                      {activeTickets}
+                    </NavRail.Badge>
+                  )}
+                </NavRail.Item>
+              );
+            })}
+          </NavRail.Group>
         ))}
-      </SidebarContent>
 
-      <SidebarFooter>
-        <SidebarSeparator className="mx-2" />
-        {/* мини-календарь — только администратору и преподавателю */}
-        {(role === "ADMIN" || role === "TEACHER") && <SidebarCalendar />}
-        <UserMenu user={user} />
-      </SidebarFooter>
-      <SidebarRail />
+        <NavRail.Footer>
+          <NavRail.Separator className="mb-1" />
+          {(role === "ADMIN" || role === "TEACHER") && <SidebarCalendar />}
+          <UserMenu user={user} />
+        </NavRail.Footer>
+      </NavRail>
     </Sidebar>
   );
 }

@@ -17,17 +17,23 @@ insert_permissions:
     permission:
       check:
         _and:
-          - ticket:
-              user:
-                _or:
-                  - teacher:
-                      department:
-                        deanery_id:
-                          _eq: X-Hasura-Deanery-Id
-                  - deanery_id:
-                      _eq: X-Hasura-Deanery-Id
           - user_id:
               _eq: X-Hasura-User-Id
+          - ticket:
+              _or:
+                - user_id:
+                    _eq: X-Hasura-User-Id
+                - _and:
+                    - user:
+                        _or:
+                          - teacher:
+                              department:
+                                deanery_id:
+                                  _eq: X-Hasura-Deanery-Id
+                          - deanery_id:
+                              _eq: X-Hasura-Deanery-Id
+                    - assigned_to_role:
+                        _eq: DEAN_ADMIN
       columns:
         - ticket_id
         - user_id
@@ -56,14 +62,20 @@ select_permissions:
       columns: "*"
       filter:
         ticket:
-          user:
-            _or:
-              - teacher:
-                  department:
-                    deanery_id:
-                      _eq: X-Hasura-Deanery-Id
-              - deanery_id:
-                  _eq: X-Hasura-Deanery-Id
+          _or:
+            - user_id:
+                _eq: X-Hasura-User-Id
+            - _and:
+                - user:
+                    _or:
+                      - teacher:
+                          department:
+                            deanery_id:
+                              _eq: X-Hasura-Deanery-Id
+                      - deanery_id:
+                          _eq: X-Hasura-Deanery-Id
+                - assigned_to_role:
+                    _eq: DEAN_ADMIN
       allow_aggregations: true
   - role: TEACHER
     permission:

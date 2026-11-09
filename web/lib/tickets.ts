@@ -9,7 +9,7 @@ const LIMITS = { subject: 200, body: 4000 };
 export type { Ticket, TicketStatus } from "@/lib/tickets-shared";
 export { TICKET_STATUS_LABEL } from "@/lib/tickets-shared";
 
-import type { Ticket, TicketMessage, TicketStatus } from "@/lib/tickets-shared";
+import type { Ticket, TicketMessage, TicketQueue, TicketStatus } from "@/lib/tickets-shared";
 
 interface TicketMessageRow {
   id: number;
@@ -32,9 +32,12 @@ interface TicketRow {
   admin_id: number | null;
   created_at: string;
   updated_at: string;
+  assigned_to_role: TicketQueue;
   claimed_at: string | null;
-  user: { email: string; teacher: { name: string } | null } | null;
+  escalated_at: string | null;
+  user: { email: string; name: string | null; teacher: { name: string } | null } | null;
   claimer: { email: string; name: string | null; teacher: { name: string } | null } | null;
+  escalated_by_user: { email: string; name: string | null; teacher: { name: string } | null } | null;
   messages: TicketMessageRow[];
 }
 
@@ -53,6 +56,10 @@ function toMessage(row: TicketMessageRow, viewerId: number): TicketMessage {
     isOwn: row.user_id === viewerId,
     createdAt: row.created_at,
   };
+}
+
+function personName(row: { email: string; name: string | null; teacher: { name: string } | null }): string {
+  return row.teacher?.name ?? row.name ?? row.email;
 }
 
 function toTicket(row: TicketRow, viewerId: number): Ticket {
@@ -75,17 +82,22 @@ function toTicket(row: TicketRow, viewerId: number): Ticket {
     messages,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    authorName: row.user?.teacher?.name ?? "Преподаватель",
+    authorName: row.user ? personName(row.user) : "Пользователь",
     authorEmail: row.user?.email ?? null,
-    claimedBy: row.claimer ? row.claimer.teacher?.name ?? row.claimer.name ?? row.claimer.email : null,
+    assignedToRole: row.assigned_to_role,
+    claimedBy: row.claimer ? personName(row.claimer) : null,
     claimedAt: row.claimed_at,
+    escalatedBy: row.escalated_by_user ? personName(row.escalated_by_user) : null,
+    escalatedAt: row.escalated_at,
   };
 }
 
 const FIELDS = `
   id subject body status admin_reply admin_id created_at updated_at claimed_at
-  user { email teacher { name } }
+  assigned_to_role escalated_at
+  user { email name teacher { name } }
   claimer { email name teacher { name } }
+  escalated_by_user { email name teacher { name } }
   messages(order_by: { created_at: asc, id: asc }) {
     id body user_id created_at
     user { email name teacher { name } }
@@ -103,8 +115,15 @@ export async function getMyTickets(userId: number, run: Runner = gql): Promise<T
   return data.items.map((row) => toTicket(row, userId));
 }
 
-export async function getAllTickets(status: TicketStatus | "ALL" | undefined, viewerId: number): Promise<Ticket[]> {
-  const where = status && status !== "ALL" ? { status: { _eq: status } } : {};
+export async function getAllTickets(
+  status: TicketStatus | "ALL" | undefined,
+  viewerId: number,
+  actorRole: Role = "ADMIN",
+): Promise<Ticket[]> {
+  const conditions: Record<string, unknown>[] = [];
+  if (status && status !== "ALL") conditions.push({ status: { _eq: status } });
+  if (actorRole === "DEAN_ADMIN") conditions.push({ assigned_to_role: { _eq: "DEAN_ADMIN" } });
+  const where = conditions.length ? { _and: conditions } : {};
   const data = await must<{ items: TicketRow[] }>(
     await gql(
       `query AllTickets($where: support_ticket_bool_exp!) {
@@ -116,13 +135,18 @@ export async function getAllTickets(status: TicketStatus | "ALL" | undefined, vi
   return data.items.map((row) => toTicket(row, viewerId));
 }
 
-export async function getActiveTicketCount(): Promise<number> {
+export async function getActiveTicketCount(actorRole: Role = "ADMIN"): Promise<number> {
+  const where = {
+    status: { _in: ["new", "in_progress"] },
+    ...(actorRole === "DEAN_ADMIN" ? { assigned_to_role: { _eq: "DEAN_ADMIN" } } : {}),
+  };
   const data = await must<{ tickets: { aggregate: { count: number } } }>(
-    await gql(`query ActiveTickets {
-  tickets: support_ticket_aggregate(where: { status: { _in: ["new", "in_progress"] } }) {
-    aggregate { count }
-  }
-}`),
+    await gql(
+      `query ActiveTickets($where: support_ticket_bool_exp!) {
+  tickets: support_ticket_aggregate(where: $where) { aggregate { count } }
+}`,
+      { where },
+    ),
   );
   return data.tickets.aggregate.count;
 }
@@ -131,7 +155,7 @@ export async function createTicket(
   userId: number,
   input: { subject: string; body: string },
   run: Runner = gql,
-  actorRole?: Role,
+  actorRole: Role = "TEACHER",
 ): Promise<Ticket> {
   const subject = input.subject.trim();
   const body = input.body.trim();
@@ -140,12 +164,14 @@ export async function createTicket(
   if (subject.length > LIMITS.subject) throw new Error(`Тема: не больше ${LIMITS.subject} символов`);
   if (body.length > LIMITS.body) throw new Error(`Описание: не больше ${LIMITS.body} символов`);
 
+  const ticket: Record<string, unknown> = { user_id: userId, subject, body };
+  if (actorRole === "DEAN_ADMIN" || actorRole === "ADMIN") ticket.assigned_to_role = "ADMIN";
   const data = await must<{ insert_support_ticket: { returning: TicketRow[] } }>(
     await run(
       `mutation NewTicket($objects: [support_ticket_insert_input!]!) {
   insert_support_ticket(objects: $objects) { returning {${FIELDS}} }
 }`,
-      { objects: [{ user_id: userId, subject, body }] },
+      { objects: [ticket] },
     ),
   );
   const row = data.insert_support_ticket.returning[0];
@@ -192,7 +218,22 @@ export async function answerTicket(
   options: { reply?: string | null; status?: TicketStatus; actorRole?: Role },
 ): Promise<void> {
   const actor = { id: adminId, role: options.actorRole ?? "ADMIN" };
+  if (actor.role === "DEAN_ADMIN") {
+    const access = await must<{ ticket: { assigned_to_role: TicketQueue } | null }>(
+      await gql(`query TicketQueueForModeration($id: Int!) {
+  ticket: support_ticket_by_pk(id: $id) { assigned_to_role }
+}`, { id }),
+    );
+    if (access.ticket?.assigned_to_role !== "DEAN_ADMIN") {
+      throw new Error("Обращение уже передано главному администратору или недоступно");
+    }
+  }
   const set: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (actor.role === "ADMIN") set.assigned_to_role = "ADMIN";
+  if (actor.role === "ADMIN" && options.status === "in_progress") {
+    set.claimed_by = adminId;
+    set.claimed_at = new Date().toISOString();
+  }
   if (options.reply !== undefined && options.reply !== null) {
     const reply = options.reply.trim();
     if (reply) {
@@ -215,8 +256,8 @@ export async function answerTicket(
   if (res.errors) throw new Error(res.errors.map((e) => e.message).join("; "));
   if (!res.data?.update_support_ticket.returning.length) throw new Error("Тикет не найден");
 
-  // Любое действие администратора (ответ, «в работу», завершение) фиксирует,
-  // кто первым взял обращение; повторные действия счётчик не меняют.
+  // Если обращение ещё никто не взял, любое действие закрепляет его за
+  // ответившим. Глобальный администратор уже переназначил его выше при «В работу».
   const claimed = await gql<{ update_support_ticket: { returning: { id: number }[] } }>(
     `mutation Claim($id: Int!, $adminId: Int!, $at: timestamptz!) {
   update_support_ticket(
@@ -229,6 +270,40 @@ export async function answerTicket(
   if (claimed.errors) throw new Error(claimed.errors.map((e) => e.message).join("; "));
 
   if (options.status) await publishTicketUpdate(id, actor);
+}
+
+/** Передаёт активный тикет из очереди деканата главному администратору. */
+export async function escalateTicket(id: number, deanAdminId: number): Promise<string> {
+  const res = await gql<{ update_support_ticket: { returning: { id: number; subject: string }[] } }>(
+    `mutation Escalate($id: Int!, $set: support_ticket_set_input!) {
+  update_support_ticket(
+    where: {
+      id: { _eq: $id },
+      assigned_to_role: { _eq: "DEAN_ADMIN" },
+      status: { _neq: "resolved" }
+    },
+    _set: $set
+  ) { returning { id subject } }
+}`,
+    {
+      id,
+      set: {
+        assigned_to_role: "ADMIN",
+        escalated_by: deanAdminId,
+        escalated_at: new Date().toISOString(),
+        claimed_by: null,
+        claimed_at: null,
+        status: "new",
+        resolved_at: null,
+        updated_at: new Date().toISOString(),
+      },
+    },
+  );
+  if (res.errors) throw new Error(res.errors.map((e) => e.message).join("; "));
+  const ticket = res.data?.update_support_ticket.returning[0];
+  if (!ticket) throw new Error("Тикет недоступен, уже передан или завершён");
+  await publishTicketUpdate(id, { id: deanAdminId, role: "DEAN_ADMIN" });
+  return ticket.subject;
 }
 
 /**
@@ -255,6 +330,7 @@ export async function deleteTicket(id: number, adminId: number): Promise<string>
     subject: scope.subject,
     authorId: scope.authorId,
     deaneryId: scope.deaneryId,
+    assignedToRole: scope.assignedToRole,
     actorId: adminId,
     actorRole: "ADMIN",
   });

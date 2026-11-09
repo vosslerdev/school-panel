@@ -14,10 +14,10 @@ import { SidebarSeparator, useSidebar } from "@/components/ui/sidebar";
 // поверхностью. Свёрнутому до иконок сайдбару сетка не помещается, поэтому
 // модуль в этом режиме не рендерится.
 export function SidebarCalendar() {
-  const { state } = useSidebar();
+  const { state, isMobile } = useSidebar();
   const [day, setDay] = useState<Date>();
 
-  if (state === "collapsed") return null;
+  if (state === "collapsed" && !isMobile) return null;
 
   return (
     <div className="px-2 pb-2" data-sidebar="calendar">

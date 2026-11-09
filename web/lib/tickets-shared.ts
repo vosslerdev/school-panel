@@ -3,11 +3,17 @@
 // попасть не может; клиентские компоненты берут типы и подписи отсюда.
 
 export type TicketStatus = "new" | "in_progress" | "resolved";
+export type TicketQueue = "DEAN_ADMIN" | "ADMIN";
 
 export const TICKET_STATUS_LABEL: Record<TicketStatus, string> = {
   new: "новый",
   in_progress: "в работе",
   resolved: "решён",
+};
+
+export const TICKET_QUEUE_LABEL: Record<TicketQueue, string> = {
+  DEAN_ADMIN: "администратор деканата",
+  ADMIN: "главный администратор",
 };
 
 export interface TicketMessage {
@@ -29,10 +35,15 @@ export interface Ticket {
   updatedAt: string;
   authorName: string;
   authorEmail: string | null;
-  /** Кто из администраторов первым взял обращение в работу. */
+  /** Чья очередь должна решить обращение. */
+  assignedToRole: TicketQueue;
+  /** Кто взял обращение в работу в текущей очереди. */
   claimedBy: string | null;
   /** Момент взятия; null, пока обращение никто не взял. */
   claimedAt: string | null;
+  /** Кто и когда передал обращение главному администратору. */
+  escalatedBy: string | null;
+  escalatedAt: string | null;
 }
 
 /** Сколько времени прошло с момента: «5 мин», «2 ч 10 мин», «3 д 4 ч». */
