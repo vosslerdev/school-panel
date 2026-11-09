@@ -13,6 +13,7 @@ import { Menu } from "@/components/panelui/menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TicketConversation } from "@/components/TicketConversation";
 import type { Role } from "@/lib/jwt";
+import { requestTicketList } from "@/lib/ticket-list-client";
 import { TICKET_QUEUE_LABEL, TICKET_STATUS_LABEL, ticketElapsed, type Ticket, type TicketStatus } from "@/lib/tickets-shared";
 
 const STATUS_VARIANT: Record<TicketStatus, "default" | "secondary" | "outline"> = {
@@ -55,7 +56,7 @@ export function AlertsBoard({ role }: { role: Role }) {
   const [loadError, setLoadError] = useState("");
 
   const load = useCallback(async (notify = true) => {
-    const res = await adminApi<{ items: Ticket[] }>({ action: "list", status });
+    const res = await requestTicketList(true, status);
     if (res.errors) {
       const message = res.errors.map((e) => e.message).join("; ");
       setLoadError(message);

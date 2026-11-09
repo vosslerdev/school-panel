@@ -1,9 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 
-import { AttendanceOvioDashboard } from "@/components/AttendanceOvioDashboard";
 import type { Release } from "@/components/ovio/changelog/changelog";
 import type { TimelineEvent } from "@/components/ovio/timeline/timeline";
 import { DashboardHeader } from "@/components/DashboardHeader";
@@ -26,6 +26,20 @@ import {
   type AttendanceDashboardRow,
 } from "@/lib/attendance-dashboard";
 import type { Option } from "@/lib/entities";
+
+const AttendanceOvioDashboard = dynamic(
+  () => import("@/components/AttendanceOvioDashboard").then((module) => module.AttendanceOvioDashboard),
+  { ssr: false, loading: () => <DashboardSkeleton /> },
+);
+
+function DashboardSkeleton() {
+  return (
+    <div className="grid gap-3 lg:grid-cols-3">
+      <Skeleton className="h-72 rounded-xl" />
+      <Skeleton className="h-72 rounded-xl lg:col-span-2" />
+    </div>
+  );
+}
 
 interface ApiResponse<T> {
   data?: T;
@@ -118,12 +132,7 @@ export function WorkspaceDashboard({
 
       {!teacherId && <p className="text-sm text-muted-foreground">Выберите преподавателя, чтобы увидеть метрики.</p>}
 
-      {teacherId && data === null && (
-        <div className="grid gap-3 lg:grid-cols-3">
-          <Skeleton className="h-72 rounded-xl" />
-          <Skeleton className="h-72 rounded-xl lg:col-span-2" />
-        </div>
-      )}
+      {teacherId && data === null && <DashboardSkeleton />}
 
       {teacherId && data !== null && (
         <AttendanceOvioDashboard data={data} rankingLabel="Предметы" releases={releases} activity={activity} />

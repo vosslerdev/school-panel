@@ -242,6 +242,12 @@ python3 scripts/seed_demo_data.py --reset
 
 The deterministic seed creates deaneries, departments, teachers, groups, students, disciplines, eight weeks of historical classes, two weeks of upcoming classes, and attendance marks. It stops instead of duplicating an existing demo dataset. Useful options include `--students-per-group`, `--weeks`, `--seed`, and `--password`.
 
+## Vercel deployment
+
+The repository includes `web/vercel.json` with the Next.js framework, `pnpm install --frozen-lockfile`, and `pnpm build`. In the Vercel project settings, keep **Root Directory** set to `web` and leave **Include files outside the root directory in the Build Step** enabled: the dashboard reads the current release version from the repository-root `CHANGELOG.md`.
+
+Vercel deployments automatically use the autonomous demo session through the system variable `VERCEL=1`; no local database or application secrets are required for this demo. Demo mutations remain in memory and may reset between serverless invocations. Each push to the connected Git branch triggers a new deployment with the committed version.
+
 ## Verification
 
 Run the standard web checks before considering a change complete:
@@ -264,7 +270,7 @@ The pre-commit hook and GitHub Actions run `pnpm check` for the web client. Ther
 
 ## Current development status
 
-- The web package version is `1.93.20`.
+- The web package version is `1.96.2`.
 - The main teacher and global-administrator workflows are implemented.
 - The `DEAN_ADMIN` role is under active implementation on the `feat/dean-admin-role` branch. It includes deanery-scoped academic administration, own profile, users, alerts, audit, devices, access keys, accounts, scoped Excel import, and creation of deanery administrators.
 - Deanery assignment on groups is temporarily nullable during migration. The second phase must make it mandatory after existing groups are assigned.

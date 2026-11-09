@@ -21,6 +21,7 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import type { Role } from "@/lib/jwt";
+import { requestTicketList } from "@/lib/ticket-list-client";
 import { TICKET_QUEUE_LABEL, TICKET_STATUS_LABEL, ticketElapsed, type Ticket, type TicketStatus } from "@/lib/tickets-shared";
 
 export function TicketSidebar({ role }: { role: Role }) {
@@ -39,12 +40,7 @@ export function TicketSidebar({ role }: { role: Role }) {
 
   const load = useCallback(async () => {
     if (!enabled) return;
-    const response = await fetch(isAdmin ? "/api/tickets/admin" : "/api/tickets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "list", status }),
-    });
-    const payload = await response.json() as { data?: { items: Ticket[] }; errors?: { message: string }[] };
+    const payload = await requestTicketList(isAdmin, status);
     if (payload.errors) {
       setError(payload.errors.map((item) => item.message).join("; "));
       return;

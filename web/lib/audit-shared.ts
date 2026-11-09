@@ -23,7 +23,8 @@ export type AuditAction =
   | "report_export"
   | "profile_update"
   | "login"
-  | "logout";
+  | "logout"
+  | "escalate";
 
 export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   create: "Создание",
@@ -45,6 +46,7 @@ export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   profile_update: "Изменение профиля",
   login: "Вход",
   logout: "Выход",
+  escalate: "Передача обращения",
 };
 
 /** Способ входа — «через что он вошёл». */

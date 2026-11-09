@@ -27,6 +27,7 @@ const ACTION_BADGE: Record<AuditAction, "default" | "secondary" | "destructive" 
   profile_update: "secondary",
   login: "outline",
   logout: "outline",
+  escalate: "secondary",
 };
 
 /** «браузер на ОС» из user-agent: полную строку показываем в подсказке. */

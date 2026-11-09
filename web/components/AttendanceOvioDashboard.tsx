@@ -43,11 +43,11 @@ export function AttendanceOvioDashboard({
         </div>
       </div>
 
-      <div className="ovio-widget ovio-widget--daily">
+      <div className="ovio-widget ovio-widget--daily [contain-intrinsic-size:auto_320px] [content-visibility:auto]">
         <ContributionGraph data={data.days} endDate={data.endDate} compactMonths={6} />
       </div>
 
-      <div className="dashboard-reports no-print">
+      <div className="dashboard-reports no-print [contain-intrinsic-size:auto_430px] [content-visibility:auto]">
         <aside className="dashboard-report dashboard-report--changelog" aria-label="Журнал версий">
           <Changelog releases={releases} limit={6} />
         </aside>

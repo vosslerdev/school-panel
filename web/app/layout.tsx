@@ -1,7 +1,7 @@
 import "./globals.css";
 import { JetBrains_Mono, Onest } from "next/font/google";
 
-import { CursorRobot } from "@/components/CursorRobot";
+import { LazyCursorRobot } from "@/components/LazyCursorRobot";
 import { SoundEffects } from "@/components/ui/sound";
 import { SoundToasts } from "@/components/SoundToasts";
 import { Toasts } from "@/components/ui/toast";
@@ -48,7 +48,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 пароля; звук к ним добавляет SoundToasts. */}
             <Toasts position="top-center" />
             <SoundToasts />
-            <CursorRobot />
+            <LazyCursorRobot />
           </SoundEffects>
         </ThemeProvider>
         </body>

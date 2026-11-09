@@ -207,6 +207,8 @@ export interface SubjectEntry {
 export interface SubjectManageData {
   subjects: { name: string; groups: SubjectEntry[] }[];
   allGroups: { id: number; name: string }[];
+  /** ФИО преподавателя для шапки карты предметов. */
+  teacherName: string | null;
 }
 
 export async function getSubjectsManage(teacherId: number, run: Runner = gql): Promise<SubjectManageData> {
@@ -232,6 +234,10 @@ export async function getSubjectsManage(teacherId: number, run: Runner = gql): P
       { t: teacherId },
     ),
   );
+  const t = await run<{ row: { name: string } | null }>(
+    `query T($id: Int!) { row: teacher_by_pk(id: $id) { name } }`,
+    { id: teacherId },
+  );
   const g = await must<{ items: { id: number; name: string }[] }>(
     await run(`query G { items: study_group(order_by: { name: asc }) { id name } }`),
   );
@@ -251,6 +257,7 @@ export async function getSubjectsManage(teacherId: number, run: Runner = gql): P
       .map(([name, groups]) => ({ name, groups: groups.sort((a, b) => a.group_name.localeCompare(b.group_name)) }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     allGroups: g.items,
+    teacherName: t.data?.row?.name ?? null,
   };
 }
 

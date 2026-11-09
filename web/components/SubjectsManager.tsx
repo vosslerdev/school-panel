@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { BookOpen, Columns3, GripHorizontal, Plus, RotateCcw, Rows3, Search, ZoomIn, ZoomOut } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BookOpen, GraduationCap, GripHorizontal, Pencil, Plus, Search, X } from "lucide-react";
+import { Flow } from "@/components/panelui/flow";
 import { toast } from "@/components/ui/toast";
 
 import { Button } from "@/components/ui/button";
@@ -21,16 +22,8 @@ import {
 } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TeacherSelect } from "@/components/TeacherSelect";
 
 interface ApiResponse<T> {
@@ -47,13 +40,7 @@ interface SubjectEntry {
 interface SubjectsData {
   subjects: { name: string; groups: SubjectEntry[] }[];
   allGroups: { id: number; name: string }[];
-}
-
-interface GridData {
-  discipline: { id: number; name: string; group: { id: number; name: string } };
-  classes: { id: number; date: string; time_start: string }[];
-  students: { id: number; name: string }[];
-  marks: Record<string, boolean>;
+  teacherName?: string | null;
 }
 
 async function tapi<T>(payload: Record<string, unknown>): Promise<ApiResponse<T>> {
@@ -63,10 +50,6 @@ async function tapi<T>(payload: Record<string, unknown>): Promise<ApiResponse<T>
     body: JSON.stringify(payload),
   });
   return res.json();
-}
-
-function fmtDay(d: string): string {
-  return new Date(d + "T00:00:00").toLocaleDateString("ru-RU", { day: "2-digit", month: "short" });
 }
 
 /** Выбор групп чекбоксами с поиском; уже привязанные помечаются и не выбираются. */
@@ -118,13 +101,17 @@ function GroupPicker({
   );
 }
 
-/** Граф-редактор «преподаватель → предметы → группы»: рёбра прилипают к
- * перетаскиваемым ячейкам, редактирование — прямо в узлах: двойной клик по
- * предмету переименовывает, «+» на предмете привязывает группы, «×» на группе
- * снимает привязку. Пустое место — панорама, колесо/кнопки — масштаб. */
+/** Карта предметов на канве Flow (panelui): три колонки — «преподаватель →
+ * предметы → блоки групп». У каждой строки предмет и его блок групп
+ * выровнены по центру, рёбра идут в порядке строк и потому не
+ * пересекаются. Карточки и блоки таскаются, пустое место панорамируется,
+ * Ctrl+колесо и кнопки в углу — масштаб. Редактирование прямо на карте:
+ * двойной клик или «✎» по предмету переименовывает, «+» привязывает
+ * группы, «×» на группе снимает привязку. */
 function SubjectGraph({
   subjects,
   allGroups,
+  teacherName,
   busy,
   onRename,
   onAssign,
@@ -132,171 +119,70 @@ function SubjectGraph({
 }: {
   subjects: { name: string; groups: SubjectEntry[] }[];
   allGroups: { id: number; name: string }[];
+  teacherName: string | null;
   busy: boolean;
   onRename: (oldName: string, newName: string) => void;
   onAssign: (name: string, groupIds: number[]) => Promise<boolean>;
   onRemove: (disciplineId: number, groupName: string, subjectName: string) => void;
 }) {
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  const zoomRef = useRef(1);
-  const [canvasH, setCanvasH] = useState(420);
+  const [canvasH, setCanvasH] = useState(440);
   const resize = useRef<{ sy: number; h: number } | null>(null);
-  const [vertical, setVertical] = useState(false);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [zoom, setZoom] = useState(1);
-  const [offsets, setOffsets] = useState<Record<string, { dx: number; dy: number }>>({});
-  const [editing, setEditing] = useState<{ key: string; value: string } | null>(null);
+  const resized = useRef(false); // пользователь потянул край — больше высоту не подгоняем
+  const [editing, setEditing] = useState<{ name: string; value: string } | null>(null);
   const [assigning, setAssigning] = useState<string | null>(null);
   const [assignGroups, setAssignGroups] = useState<Set<number>>(new Set());
-  const drag = useRef<
-    | { kind: "pan"; sx: number; sy: number; px: number; py: number }
-    | { kind: "node"; key: string; sx: number; sy: number; dx: number; dy: number }
-    | null
-  >(null);
 
-  const ROW = 64;
-  const groupNodes = subjects.flatMap((s) =>
-    s.groups.map((g) => ({ key: `s:${s.name}|g:${g.group_name}`, name: g.group_name, subject: s.name, entry: g })),
-  );
-  const nS = Math.max(subjects.length, 1);
-  const nG = Math.max(groupNodes.length, 1);
+  // Раскладка считается из данных, а не хранится в состоянии: канва сама
+  // держит позицию перетащенного узла, пока вычисленная position не сменилась.
+  // Высоты взяты из фактических стилей панели (flowVariants), поэтому блоки
+  // групп встают ровно по центру своей строки, а рёбра не пересекаются.
+  const TEACHER_H = 88; // h-[5.5rem]: подпись + ФИО + счётчики
+  const SUBJ_H = 128; // h-32: шапка + название до трёх строк
+  const ROW_GAP = 36;
+  // блок групп без подписи: рамка p-3 + строки-группы (40px) с зазором 6px
+  const bundleH = (n: number) => 24 + n * 40 + (n - 1) * 6;
 
-  const teacherBox = { w: 170, h: 48 };
-  const subjBox = { w: 250, h: 42 };
-  const groupBox = { w: 180, h: 36 };
+  const TEACHER_X = 48;
+  const SUBJ_X = 368;
+  const BUNDLE_X = 700;
 
-  // раскладка: горизонтально — три колонки, вертикально — три ряда
-  const W = vertical ? Math.max(nS, nG) * 280 + 40 : 860;
-  const H = vertical ? 400 : Math.max(subjects.length, groupNodes.length, 1) * ROW + 28;
-  const hY = (i: number, n: number) => 14 + (i + 0.5) * ((H - 28) / Math.max(n, 1));
-  const vX = (i: number, n: number) => 20 + (i + 0.5) * ((W - 40) / Math.max(n, 1));
+  const subjId = (name: string) => `s:${name}`;
+  const bundleId = (subject: string) => `grp:${subject}`;
 
-  const off = (key: string) => offsets[key] ?? { dx: 0, dy: 0 };
-  const tC = {
-    x: (vertical ? W / 2 : 10 + teacherBox.w / 2) + off("t").dx,
-    y: (vertical ? 38 : H / 2) + off("t").dy,
-  };
-  const sC = subjects.map((s, i) => ({
-    key: `s:${s.name}`,
-    name: s.name,
-    x: (vertical ? vX(i, nS) : 300 + subjBox.w / 2) + off(`s:${s.name}`).dx,
-    y: (vertical ? 190 : hY(i, nS)) + off(`s:${s.name}`).dy,
-  }));
-  const gC = groupNodes.map((n, i) => ({
-    key: n.key,
-    name: n.name,
-    subject: n.subject,
-    entry: n.entry,
-    x: (vertical ? vX(i, nG) : 650 + groupBox.w / 2) + off(n.key).dx,
-    y: (vertical ? 320 : hY(i, nG)) + off(n.key).dy,
-  }));
+  // предметы и их блоки — общими строками; в строке всё центрировано
+  const { places, totalH } = useMemo(() => {
+    const map: Record<string, { x: number; y: number }> = {};
+    let y = 0;
+    subjects.forEach((s) => {
+      const bh = s.groups.length ? bundleH(s.groups.length) : 0;
+      const rowH = Math.max(SUBJ_H, bh);
+      map[subjId(s.name)] = { x: SUBJ_X, y: y + (rowH - SUBJ_H) / 2 };
+      if (s.groups.length) map[bundleId(s.name)] = { x: BUNDLE_X, y: y + (rowH - bh) / 2 };
+      y += rowH + ROW_GAP;
+    });
+    const height = Math.max(y - ROW_GAP, SUBJ_H);
+    map.teacher = { x: TEACHER_X, y: Math.max((height - TEACHER_H) / 2, 0) };
+    return { places: map, totalH: height };
+  }, [subjects]);
 
-  // рёбра прилипают к границам перетаскиваемых ячеек
-  const anchor = (c: { x: number; y: number }, box: { w: number; h: number }, side: "out" | "in") =>
-    vertical
-      ? { x: c.x, y: c.y + (side === "out" ? box.h / 2 : -box.h / 2) }
-      : { x: c.x + (side === "out" ? box.w / 2 : -box.w / 2), y: c.y };
-  const edge = (a: { x: number; y: number }, b: { x: number; y: number }) =>
-    vertical
-      ? `M ${a.x} ${a.y} C ${a.x} ${a.y + 56}, ${b.x} ${b.y - 56}, ${b.x} ${b.y}`
-      : `M ${a.x} ${a.y} C ${a.x + 56} ${a.y}, ${b.x - 56} ${b.y}, ${b.x} ${b.y}`;
-
-  // точка курсора в координатах viewBox: контейнер может быть непропорционален
-  // viewBox (высоту тянет пользователь), поэтому масштаб — min по сторонам
-  const viewPoint = (clientX: number, clientY: number) => {
-    const rect = svgRef.current?.getBoundingClientRect();
-    if (!rect) return { vx: 0, vy: 0, scale: 1 };
-    const scale = Math.min(rect.width / W, rect.height / H);
-    const ox = (rect.width - W * scale) / 2;
-    const oy = (rect.height - H * scale) / 2;
-    return { vx: (clientX - rect.left - ox) / scale, vy: (clientY - rect.top - oy) / scale, scale };
-  };
-
-  const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { kind: "pan", sx: e.clientX, sy: e.clientY, px: pan.x, py: pan.y };
-  };
-  const startNode = (key: string) => (e: React.PointerEvent<SVGGElement>) => {
-    if (editing?.key === key) return; // в узле открыт ввод — не тащим
-    e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const o = off(key);
-    drag.current = { kind: "node", key, sx: e.clientX, sy: e.clientY, dx: o.dx, dy: o.dy };
-  };
-  const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    const d = drag.current;
-    if (!d) return;
-    const { scale } = viewPoint(e.clientX, e.clientY);
-    if (d.kind === "pan") {
-      setPan({
-        x: d.px + (e.clientX - d.sx) / scale,
-        y: d.py + (e.clientY - d.sy) / scale,
-      });
-    } else {
-      setOffsets((prev) => ({
-        ...prev,
-        [d.key]: {
-          dx: d.dx + (e.clientX - d.sx) / scale / zoomRef.current,
-          dy: d.dy + (e.clientY - d.sy) / scale / zoomRef.current,
-        },
-      }));
-    }
-  };
-  const endDrag = () => {
-    drag.current = null;
-  };
-
-  // колесо: зум вокруг точки под курсором; слушатель не passive, чтобы
-  // страница не прокручивалась вместе с масштабированием
+  // высота канвы подстраивается под граф, пока пользователь не потянул край
   useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const { vx, vy } = viewPoint(e.clientX, e.clientY);
-      const z = zoomRef.current;
-      const nz = Math.min(3, Math.max(0.4, z * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
-      zoomRef.current = nz;
-      setZoom(nz);
-      setPan({ x: vx - ((vx - pan.x) / z) * nz, y: vy - ((vy - pan.y) / z) * nz });
-    };
-    svg.addEventListener("wheel", onWheel, { passive: false });
-    return () => svg.removeEventListener("wheel", onWheel);
-    // pan берётся текущий на каждый рендер — обработчик перецепляется
-  });
+    if (!resized.current) setCanvasH(Math.min(880, Math.max(340, totalH + 88)));
+  }, [totalH]);
 
-  const reset = () => {
-    setPan({ x: 0, y: 0 });
-    zoomRef.current = 1;
-    setZoom(1);
-    setOffsets({});
-  };
-
-  const zoomBy = (factor: number) => {
-    const nz = Math.min(3, Math.max(0.4, zoomRef.current * factor));
-    const cx = W / 2;
-    const cyv = H / 2;
-    const z = zoomRef.current;
-    zoomRef.current = nz;
-    setZoom(nz);
-    setPan((p) => ({ x: cx - ((cx - p.x) / z) * nz, y: cyv - ((cyv - p.y) / z) * nz }));
-  };
-
-  const toggleOrientation = () => {
-    setVertical((v) => !v);
-    setPan({ x: 0, y: 0 });
-    zoomRef.current = 1;
-    setZoom(1);
-    setOffsets({});
-  };
-
-  const stop = (e: React.PointerEvent) => e.stopPropagation();
+  const totalGroups = subjects.reduce((n, s) => n + s.groups.length, 0);
 
   const saveRename = () => {
     if (!editing) return;
-    const oldName = editing.key.slice(2);
-    if (editing.value.trim() && editing.value.trim() !== oldName) onRename(oldName, editing.value.trim());
+    const value = editing.value.trim();
+    if (value && value !== editing.name) onRename(editing.name, value);
     setEditing(null);
+  };
+
+  const askRemove = (entry: SubjectEntry, subject: string) => {
+    if (window.confirm(`Убрать группу «${entry.group_name}» из предмета «${subject}»?`)) {
+      onRemove(entry.id, entry.group_name, subject);
+    }
   };
 
   const doAssign = async () => {
@@ -314,109 +200,84 @@ function SubjectGraph({
         <div>
           <p className="dash-kicker">Карта предметов</p>
           <p className="dash-head__sub">
-            двойной клик по предмету — переименовать · «+» на предмете — привязать группу · «×» на группе — убрать ·
-            тяните узлы · пустое место — панорама · колесо — масштаб
+            двойной клик или «✎» — переименовать · «+» — привязать группы · «×» на группе — убрать · тяните карточки
+            и блоки · пустое место — панорама · Ctrl+колесо или кнопки — масштаб
           </p>
-        </div>
-        <div className="flex gap-1.5">
-          <Button
-            type="button"
-            size="icon-sm"
-            variant={vertical ? "outline" : "default"}
-            aria-label="Горизонтальное дерево"
-            title="Горизонтальное дерево"
-            onClick={() => vertical && toggleOrientation()}
-          >
-            <Columns3 />
-          </Button>
-          <Button
-            type="button"
-            size="icon-sm"
-            variant={vertical ? "default" : "outline"}
-            aria-label="Вертикальное дерево"
-            title="Вертикальное дерево"
-            onClick={() => !vertical && toggleOrientation()}
-          >
-            <Rows3 />
-          </Button>
-          <Button type="button" size="icon-sm" variant="outline" aria-label="Уменьшить" onClick={() => zoomBy(1 / 1.25)}>
-            <ZoomOut />
-          </Button>
-          <Button type="button" size="icon-sm" variant="outline" aria-label="Увеличить" onClick={() => zoomBy(1.25)}>
-            <ZoomIn />
-          </Button>
-          <Button type="button" size="icon-sm" variant="outline" aria-label="Сбросить вид" onClick={reset}>
-            <RotateCcw />
-          </Button>
         </div>
       </div>
       <div className="grid gap-4">
         <div className="relative w-full overflow-hidden rounded-lg border bg-muted/20" style={{ height: canvasH }}>
-          <svg
-            ref={svgRef}
-            viewBox={`0 0 ${W} ${H}`}
-            className="absolute inset-0 h-full w-full cursor-grab touch-none select-none active:cursor-grabbing"
-            style={{ overflow: "visible" }}
-            role="img"
-            aria-label="Карта предметов и групп"
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={endDrag}
-            onPointerCancel={endDrag}
+          <Flow
+            fitViewOnMount
+            fitViewPadding={40}
+            minZoom={0.55}
+            label="Карта предметов и групп"
+            className="h-full rounded-none border-0"
           >
-          <g transform={`translate(${pan.x},${pan.y}) scale(${zoom})`}>
-            {sC.map((c) => (
-              <path
-                key={`e1-${c.key}`}
-                d={edge(anchor(tC, teacherBox, "out"), anchor(c, subjBox, "in"))}
-                className="stroke-border"
-                fill="none"
-                strokeWidth="1.5"
-              />
-            ))}
-            {sC.flatMap((sc) =>
-              gC.filter((gc) => gc.subject === sc.name).map((gc) => (
-                <path
-                  key={`e2-${gc.key}`}
-                  d={edge(anchor(sc, subjBox, "out"), anchor(gc, groupBox, "in"))}
-                  className="stroke-border"
-                  fill="none"
-                  strokeWidth="1.5"
-                />
-              )),
-            )}
-            <g
-              transform={`translate(${tC.x - teacherBox.w / 2},${tC.y - teacherBox.h / 2})`}
-              className="cursor-grab"
-              onPointerDown={startNode("t")}
+            <Flow.Background variant="dots" gap={26} size={1} />
+
+            {/* тёмная карточка-якорь с ФИО из профиля; от неё веером — предметы */}
+            <Flow.Node
+              id="teacher"
+              position={places.teacher}
+              className="h-[5.5rem] w-56 border-primary bg-primary text-primary-foreground"
             >
-              <rect width={teacherBox.w} height={teacherBox.h} rx="12" className="fill-(--dash-ink)" />
-              <text x={teacherBox.w / 2} y={teacherBox.h / 2 + 4} textAnchor="middle" className="fill-(--dash-card) text-[13px] font-medium">
-                Преподаватель
-              </text>
-            </g>
-            {sC.map((c) => (
-              <g
-                key={c.key}
-                transform={`translate(${c.x - subjBox.w / 2},${c.y - subjBox.h / 2})`}
-                className="cursor-grab"
-                onPointerDown={startNode(c.key)}
-                onDoubleClick={() => setEditing({ key: c.key, value: c.name })}
+              <Flow.NodeContent>
+                <Flow.NodeDescription className="text-[11px] font-medium uppercase tracking-wider text-primary-foreground/60">
+                  Преподаватель
+                </Flow.NodeDescription>
+                <Flow.NodeTitle className="truncate" title={teacherName ?? undefined}>
+                  {teacherName ?? "—"}
+                </Flow.NodeTitle>
+                <Flow.NodeDescription className="text-primary-foreground/70">
+                  {subjects.length} предмет(ов) · {totalGroups} групп(ы)
+                </Flow.NodeDescription>
+              </Flow.NodeContent>
+            </Flow.Node>
+
+            {subjects.map((s) => (
+              <Flow.Node
+                key={subjId(s.name)}
+                id={subjId(s.name)}
+                position={places[subjId(s.name)]}
+                className="h-32 w-72"
+                onDoubleClick={() => setEditing({ name: s.name, value: s.name })}
               >
-                <rect
-                  width={subjBox.w}
-                  height={subjBox.h}
-                  rx="10"
-                  className={
-                    editing?.key === c.key
-                      ? "fill-(--pale-green-bg) stroke-(--pale-green-fg)"
-                      : "fill-(--dash-track) stroke-(--pale-green-fg) transition-colors hover:stroke-(--dash-ink)"
-                  }
-                  strokeWidth={editing?.key === c.key ? 2 : 1}
-                />
-                {editing?.key === c.key ? (
-                  <foreignObject x="3" y="3" width={subjBox.w - 6} height={subjBox.h - 6}>
-                    <input
+                <Flow.NodeHeader>
+                  <Flow.NodeBadge color={s.groups.length ? "info" : "muted"}>
+                    {s.groups.length ? `${s.groups.length} групп` : "без групп"}
+                  </Flow.NodeBadge>
+                  <div className="flex items-center gap-0.5">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      disabled={busy}
+                      aria-label="Переименовать предмет"
+                      title="Переименовать"
+                      onClick={() => setEditing({ name: s.name, value: s.name })}
+                    >
+                      <Pencil />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      disabled={busy}
+                      aria-label="Привязать группы"
+                      title="Привязать группы"
+                      onClick={() => {
+                        setAssignGroups(new Set());
+                        setAssigning(s.name);
+                      }}
+                    >
+                      <Plus />
+                    </Button>
+                  </div>
+                </Flow.NodeHeader>
+                <Flow.NodeContent>
+                  {editing?.name === s.name ? (
+                    <Input
                       autoFocus
                       value={editing.value}
                       onChange={(e) => setEditing({ ...editing, value: e.target.value })}
@@ -425,63 +286,64 @@ function SubjectGraph({
                         if (e.key === "Enter") saveRename();
                         if (e.key === "Escape") setEditing(null);
                       }}
-                      className="h-full w-full rounded-[11px] bg-background px-3 text-[13px] font-medium text-foreground shadow-sm outline-none"
+                      className="h-8"
                     />
-                  </foreignObject>
-                ) : (
-                  <text x={(subjBox.w - 32) / 2 + 4} y={subjBox.h / 2 + 4} textAnchor="middle" className="fill-foreground text-[13px]">
-                    {c.name.length > 26 ? c.name.slice(0, 25) + "…" : c.name}
-                  </text>
-                )}
-                {/* «+»: привязать группы к предмету */}
-                <g
-                  className="cursor-pointer transition-transform hover:scale-110"
-                  onPointerDown={stop}
-                  onDoubleClick={(e) => e.stopPropagation()}
-                  onClick={() => {
-                    setAssignGroups(new Set());
-                    setAssigning(c.name);
-                  }}
-                >
-                  <title>Привязать группы</title>
-                  <circle cx={subjBox.w + 2} cy={2} r="11" className="fill-(--pale-green-bg) stroke-(--pale-green-fg)" strokeWidth="1.5" />
-                  <text x={subjBox.w + 2} y={6} textAnchor="middle" className="fill-(--pale-green-fg) text-[14px] font-bold">
-                    +
-                  </text>
-                </g>
-              </g>
+                  ) : (
+                    /* длинные названия дисциплин — до двух строк, полное — в тултипе */
+                    <Flow.NodeTitle className="line-clamp-3 leading-tight" title={s.name}>
+                      {s.name}
+                    </Flow.NodeTitle>
+                  )}
+                </Flow.NodeContent>
+              </Flow.Node>
             ))}
-            {gC.map((c) => (
-              <g
-                key={c.key}
-                transform={`translate(${c.x - groupBox.w / 2},${c.y - groupBox.h / 2})`}
-                className="cursor-grab"
-                onPointerDown={startNode(c.key)}
-              >
-                <rect width={groupBox.w} height={groupBox.h} rx="18" className="fill-(--dash-track) stroke-(--dash-hair)" />
-                <text x={groupBox.w / 2} y={groupBox.h / 2 + 4} textAnchor="middle" className="fill-foreground text-[12px]">
-                  {c.name}
-                </text>
-                {/* «×»: снять группу с предмета */}
-                <g
-                  className="cursor-pointer transition-transform hover:scale-110"
-                  onPointerDown={stop}
-                  onClick={() => {
-                    if (window.confirm(`Убрать группу «${c.name}» из предмета «${c.subject}»?`)) {
-                      onRemove(c.entry.id, c.name, c.subject);
-                    }
-                  }}
+
+            {/* блоки групп: пунктирный бокс по центру строки своего предмета */}
+            {subjects
+              .filter((s) => s.groups.length > 0)
+              .map((s) => (
+                <Flow.Group
+                  key={bundleId(s.name)}
+                  id={bundleId(s.name)}
+                  position={places[bundleId(s.name)]}
+                  className="w-56 pt-3"
                 >
-                  <title>Убрать группу из предмета</title>
-                  <circle cx={groupBox.w - 2} cy={0} r="11" className="fill-(--pale-red-bg) stroke-(--pale-red-fg)" strokeWidth="1.5" />
-                  <text x={groupBox.w - 2} y={4.5} textAnchor="middle" className="fill-(--pale-red-fg) text-[13px] font-bold">
-                    ×
-                  </text>
-                </g>
-              </g>
+                  <div className="flex flex-col gap-1.5">
+                    {s.groups.map((g) => (
+                      <Flow.GroupItem key={g.id}>
+                        <GraduationCap className="shrink-0" />
+                        <span className="min-w-0 flex-1 truncate text-sm" title={g.group_name}>
+                          {g.group_name}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          title="Убрать группу из предмета"
+                          aria-label={`Убрать группу ${g.group_name}`}
+                          className="text-muted-foreground hover:[&_svg]:text-destructive -me-1 shrink-0 rounded p-0.5 transition-colors"
+                          onClick={() => askRemove(g, s.name)}
+                        >
+                          <X />
+                        </button>
+                      </Flow.GroupItem>
+                    ))}
+                  </div>
+                </Flow.Group>
+              ))}
+
+            {/* рёбра идут в порядке строк, поэтому не пересекаются:
+                преподаватель → предмет и предмет → его блок групп */}
+            {subjects.map((s) => (
+              <Flow.Edge key={`t-${s.name}`} from="teacher" to={subjId(s.name)} width={2} />
             ))}
-          </g>
-        </svg>
+            {subjects
+              .filter((s) => s.groups.length > 0)
+              .map((s) => (
+                <Flow.Edge key={`g-${s.name}`} from={subjId(s.name)} to={bundleId(s.name)} width={2} />
+              ))}
+
+            <Flow.Controls position="bottom-right" />
+          </Flow>
         </div>
         <div
           className="flex h-6 cursor-ns-resize items-center justify-center rounded-b-lg border bg-muted/40"
@@ -489,6 +351,7 @@ function SubjectGraph({
           aria-label="Изменить высоту карты"
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
+            resized.current = true;
             resize.current = { sy: e.clientY, h: canvasH };
           }}
           onPointerMove={(e) => {
@@ -549,8 +412,7 @@ export function SubjectsManager({ teacherId, canPick = false }: { teacherId: num
       <div className="grid gap-4">
         <TeacherSelect value={0} onChange={setPicked} />
         <p className="text-sm text-muted-foreground">
-          Выберите преподавателя, чтобы вести его предметы: добавлять названия, привязывать
-          группы и смотреть таблицу пропусков.
+          Выберите преподавателя, чтобы вести его предметы: добавлять названия и привязывать группы.
         </p>
       </div>
     );
@@ -571,13 +433,6 @@ function SubjectsManagerBody({ teacherId }: { teacherId: number }) {
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newGroups, setNewGroups] = useState<Set<number>>(new Set());
-
-  // Отчёт ТЗ «Предметы» (только просмотр): предмет → группа → таблица
-  // «студенты × проведённые пары» с отметками посещаемости.
-  const [reportSubject, setReportSubject] = useState("");
-  const [reportGroup, setReportGroup] = useState("");
-  const [grid, setGrid] = useState<GridData | null>(null);
-  const [gridBusy, setGridBusy] = useState(false);
 
   const load = useCallback(() => {
     void tapi<SubjectsData>({ action: "subjects_manage", teacher_id: teacherId }).then((r) => {
@@ -654,22 +509,6 @@ function SubjectsManagerBody({ teacherId }: { teacherId: number }) {
     load();
   };
 
-  const loadGrid = async (disciplineId: number) => {
-    setGridBusy(true);
-    setGrid(null);
-    const res = await tapi<GridData>({
-      action: "discipline_grid",
-      teacher_id: teacherId,
-      discipline_id: disciplineId,
-    });
-    setGridBusy(false);
-    if (res.errors || !res.data) {
-      toast({ message: "Не удалось загрузить таблицу пропусков", state: "error", description: res.errors?.map((e) => e.message).join("; ") });
-      return;
-    }
-    setGrid(res.data);
-  };
-
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -703,125 +542,12 @@ function SubjectsManagerBody({ teacherId }: { teacherId: number }) {
         <SubjectGraph
           subjects={data.subjects}
           allGroups={data.allGroups}
+          teacherName={data.teacherName ?? null}
           busy={busy}
           onRename={rename}
           onAssign={assign}
           onRemove={(id, g, s) => void removeGroup(id, g, s)}
         />
-      )}
-
-      {data !== null && data.subjects.length > 0 && (
-        <section className="dash-card">
-          <div className="dash-head">
-            <div>
-              <p className="dash-kicker">Пропуски по предмету</p>
-              <p className="dash-head__sub">
-                Отчёт по проведённым парам: студенты группы и отметки посещаемости. Только просмотр.
-              </p>
-            </div>
-          </div>
-          <div className="grid gap-3">
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="dash-field min-w-56">
-                <Label className="dash-kicker">Предмет</Label>
-                <Select
-                  value={reportSubject || undefined}
-                  onValueChange={(v) => {
-                    setReportSubject(v);
-                    setReportGroup("");
-                    setGrid(null);
-                  }}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="— выберите —" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {data.subjects.map((s) => (
-                      <SelectItem key={s.name} value={s.name}>
-                        {s.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="dash-field min-w-40">
-                <Label className="dash-kicker">Группа</Label>
-                <Select
-                  value={reportGroup || undefined}
-                  onValueChange={(v) => {
-                    setReportGroup(v);
-                    void loadGrid(Number(v));
-                  }}
-                  disabled={!reportSubject}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder={reportSubject ? "— выберите —" : "сначала предмет"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(data.subjects.find((s) => s.name === reportSubject)?.groups ?? []).map((g) => (
-                      <SelectItem key={g.id} value={String(g.id)}>
-                        {g.group_name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            {gridBusy && <Skeleton className="h-24 w-full rounded-xl" />}
-
-            {!gridBusy && grid && (
-              <div className="overflow-x-auto">
-                <Table className="dash-table">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="sticky left-0 bg-card">Студент</TableHead>
-                      {grid.classes.map((c) => (
-                        <TableHead key={c.id} className="text-center">
-                          {fmtDay(c.date)}
-                          <div className="text-[10px] font-normal text-muted-foreground">{c.time_start.slice(0, 5)}</div>
-                        </TableHead>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {grid.students.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={grid.classes.length + 1} className="text-center text-sm text-muted-foreground">
-                          В группе нет студентов
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      grid.students.map((s) => (
-                        <TableRow key={s.id}>
-                          <TableCell className="sticky left-0 bg-card font-medium">{s.name}</TableCell>
-                          {grid.classes.map((c) => {
-                            const mark = grid.marks[`${c.id}:${s.id}`];
-                            return (
-                              <TableCell key={c.id} className="text-center">
-                                {mark === undefined ? (
-                                  <span className="text-muted-foreground/50">—</span>
-                                ) : mark ? (
-                                  <span className="text-emerald-600">✓</span>
-                                ) : (
-                                  <span className="text-destructive">✗</span>
-                                )}
-                              </TableCell>
-                            );
-                          })}
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-
-            {!gridBusy && grid && grid.classes.length === 0 && (
-              <p className="text-sm text-muted-foreground">Проведённых пар у предмета пока нет.</p>
-            )}
-          </div>
-        </section>
       )}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

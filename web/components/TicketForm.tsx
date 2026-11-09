@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CreateTicketButton } from "@/components/CreateTicketButton";
 import { TicketConversation } from "@/components/TicketConversation";
+import { requestTicketList } from "@/lib/ticket-list-client";
 import { TICKET_QUEUE_LABEL, type Ticket } from "@/lib/tickets-shared";
 
 const STATUS_LABEL: Record<Ticket["status"], string> = {
@@ -54,7 +55,7 @@ export function TicketForm() {
   const [replying, setReplying] = useState<number | null>(null);
 
   const load = useCallback(async (notify = true) => {
-    const res = await ticketsApi<{ items: Ticket[] }>({ action: "list" });
+    const res = await requestTicketList(false, "ALL");
     if (res.errors) {
       const message = res.errors.map((e) => e.message).join("; ");
       setLoadError(message);
